@@ -66,6 +66,10 @@ const TASK_VARIANTS: ReadonlyMap<string, TaskVariant> = new Map([
 ]);
 
 export const CHALLENGE_ID = "bounded-positive-sum-v1";
+export function visibleChallenge(challengeId: string): { id: string; prompt: string; visibleExamples: readonly { input: number[]; expected: number }[] } | undefined {
+  if (!TASK_VARIANTS.has(challengeId)) return undefined;
+  return { id: challengeId, prompt: "Submit the bounded operation and explain handling of edge cases.", visibleExamples: [{ input: [2, 4, 1], expected: 7 }] };
+}
 
 type StoredAttempt = z.infer<typeof ChallengeAttemptTokenSchema>;
 
@@ -87,7 +91,9 @@ export async function issueChallengeAttempt(
   pseudonymousSubject: string,
   now: Date,
   lifetimeMs = MAX_ATTEMPT_MS,
+  challengeId = CHALLENGE_ID,
 ): Promise<{ token: string; expiresAt: string }> {
+  if (!TASK_VARIANTS.has(challengeId)) throw new Error("Challenge variant is unavailable.");
   if (!pseudonymousSubject.trim()) throw new Error("A pseudonymous subject is required.");
   if (!Number.isFinite(now.getTime())) throw new Error("The issue time is invalid.");
   if (!Number.isInteger(lifetimeMs) || lifetimeMs < 1 || lifetimeMs > MAX_ATTEMPT_MS) {
@@ -100,7 +106,7 @@ export async function issueChallengeAttempt(
   const tokenDigest = await digestToken(token);
   store.attempts.set(tokenDigest, ChallengeAttemptTokenSchema.parse({
     tokenDigest,
-    challengeId: CHALLENGE_ID,
+    challengeId,
     pseudonymousSubject,
     issuedAt,
     expiresAt,
@@ -156,7 +162,7 @@ export async function evaluateChallengeAttempt(
 
   return {
     result: {
-      challengeId: CHALLENGE_ID,
+      challengeId: variant.id,
       status: "scored",
       score,
       rubricVersion: variant.rubricVersion,

@@ -81,11 +81,12 @@ export function createVerificationGraph(agents: AgentSet = { evidence: evidenceA
         verification: { status: "assessing" as const, phase: "integrity" as const, updatedAt: new Date().toISOString() },
         trace: [event("integrity", "integrity_recommendation", { provider: result.provider, recommendation: result.value.recommendation, risk: result.value.integrity.risk, reasonCodes: result.value.reasonCodes.join(","), evidenceReferences: result.value.evidenceReferences.join(",") })] };
     })
-    .addNode("challenge", async (state) => ({
-      challengeCompleted: state.challengeScore !== undefined,
-      trace: [event("assessment", "challenge_evaluated", { score: state.challengeScore ?? -1, retry: state.challengeRetries })],
-      verification: { status: "assessing" as const, phase: "challenge" as const, updatedAt: new Date().toISOString() },
-    }))
+    .addNode("challenge", async (state) => {
+      const score = state.challengeScore ?? interrupt({ kind: "challenge_required", verificationId: state.verificationId });
+      return { challengeScore: score as number, challengeCompleted: true,
+        trace: [event("assessment", "challenge_evaluated", { score: score as number, retry: state.challengeRetries })],
+        verification: { status: "assessing" as const, phase: "challenge" as const, updatedAt: new Date().toISOString() } };
+    })
     .addNode("assessment", async (state) => {
       const result = await agents.assessment({
         confidence: { score: state.evidenceConfidence, band: state.evidenceConfidence >= 0.75 ? "high" : state.evidenceConfidence >= 0.4 ? "moderate" : "low", factors: [] },
@@ -99,7 +100,8 @@ export function createVerificationGraph(agents: AgentSet = { evidence: evidenceA
       const outcome = recommendation === "human_review" ? "human_review" as const
         : state.evidenceScore < 0.35 ? "insufficient_evidence" as const
           : state.evidenceConfidence < 0.55 || state.integrityRisk === "moderate" ? "issue_with_limitations" as const : "issue" as const;
-      return { outcome, challengeRetries: state.challengeRetries + (result.value.recommendation === "retry_different_task" && state.challengeRetries < 1 ? 1 : 0),
+      return { outcome, challengeScore: recommendation === "retry_different_task" ? undefined : state.challengeScore,
+        challengeRetries: state.challengeRetries + (result.value.recommendation === "retry_different_task" && state.challengeRetries < 1 ? 1 : 0),
         verification: { status: outcome === "human_review" ? "needs_human_review" as const : "verified" as const, phase: "complete" as const, updatedAt: new Date().toISOString() },
         trace: [event("assessment", "assessment_recommendation", { provider: result.provider, recommendation, outcome, reasonCodes: result.value.reasonCodes.join(","), evidenceReferences: result.value.evidenceReferences.join(",") })] };
     })
@@ -113,16 +115,23 @@ export function createVerificationGraph(agents: AgentSet = { evidence: evidenceA
     .addNode("insufficient", async () => ({ outcome: "insufficient_evidence" as const }))
     .addConditionalEdges("evidence", (state) => state.outcome !== null ? "review" : state.missingSources.length > 0 ? state.evidenceAttempts >= 2 ? "insufficient" : "collect" : "integrity", { review: "human_review", insufficient: "insufficient", collect: "evidence", integrity: "integrity" })
     .addConditionalEdges("integrity", (state) => state.outcome !== null ? "review" : state.integrityRisk === "high" || state.integrityRisk === "unknown" ? "review" : "challenge", { review: "human_review", challenge: "challenge" })
-    .addConditionalEdges("challenge", (state) => state.challengeCompleted ? "assessment" : "review", { review: "human_review", assessment: "assessment" })
+    .addEdge("challenge", "assessment")
     .addConditionalEdges("assessment", (state) => state.outcome === "human_review" ? "review" : state.challengeRetries > 0 && state.challengeRetries <= 1 ? "retry" : "finish", { review: "human_review", retry: "challenge", finish: END })
     .addEdge("human_review", END)
     .addEdge("insufficient", END);
   return graph.compile({ checkpointer: new MemorySaver() });
 }
 
+const defaultGraph = createVerificationGraph();
+
 export async function runVerification(input: VerificationInput, threadId: string, agents?: AgentSet) {
   const initial: RunState = { ...input,
     verification: VerificationStateSchema.parse({ status: "queued", phase: "intake", updatedAt: new Date().toISOString() }),
     evidenceAttempts: 0, challengeRetries: 0, outcome: null, trace: [], missingSources: [], integrityRisk: "unknown", llmUnavailable: false, challengeCompleted: false };
-  return createVerificationGraph(agents).invoke(initial, { configurable: { thread_id: threadId } });
+  return (agents ? createVerificationGraph(agents) : defaultGraph).invoke(initial, { configurable: { thread_id: threadId } });
+}
+
+export async function resumeVerification(threadId: string, decision: "issue_with_limitations" | "continue_review" | number) {
+  const { Command } = await import("@langchain/langgraph");
+  return defaultGraph.invoke(new Command({ resume: decision }), { configurable: { thread_id: threadId } });
 }

@@ -2,7 +2,7 @@
 
 ## Scope and dependencies
 
-Phase 1 established typed contracts and synthetic fixtures. Phase 2 adds deterministic metrics, integrity checks, a bounded challenge evaluator, and credential utilities. There is still no UI, API implementation, database, LangGraph workflow, or LLM integration.
+Phase 1 established typed contracts and synthetic fixtures. Phase 2 adds deterministic metrics, integrity checks, a bounded challenge evaluator, and credential utilities. Phase 3 adds a LangGraph Captain and server-side structured LLM reasoning. There is still no UI or API implementation.
 
 - **Next.js** provides the planned application and server route foundation.
 - **React** is the rendering runtime used by Next.js.
@@ -11,7 +11,9 @@ Phase 1 established typed contracts and synthetic fixtures. Phase 2 adds determi
 - **Zod** validates runtime inputs and outputs at trust boundaries.
 - **server-only** marks challenge and credential modules so Next.js rejects imports from client components. It does not replace server deployment/access controls.
 
-LangGraph and model-provider packages remain deferred until a later approved phase. `server-only` is the only Phase 2 dependency addition and protects module boundaries at build time.
+`server-only` protects server module boundaries at build time.
+
+Phase 3 adds **@langchain/langgraph** for the typed state graph, conditional edges, and review interrupts, and **@langchain/openai** for real OpenAI structured-output calls. The provider package is only used server-side; no API key is embedded. `VERITY_LLM_MODEL` optionally selects a model (default `gpt-4o-mini`).
 
 ## Captain state schema
 
@@ -52,6 +54,18 @@ No endpoints are implemented yet. Future server-side contracts should use Zod sc
 ## Phase 2 verification
 
 `npm run typecheck` checks strict TypeScript types. `npm test` uses Node's built-in test runner and TypeScript type stripping; no test framework dependency was added. Tests cover normal, scripted, padded, irregular, edited, and conflicting synthetic cases, challenge single-use/expiry, and credential integrity/disclosure behavior. They are checks of the implemented rules, not real-world accuracy evidence.
+
+## Phase 3 agent contracts and routing
+
+The Evidence Agent checks required source kinds and recommends collect-more, proceed, or review. The Integrity Agent receives Phase 2 integrity signals and recommends clear, deeper check, or review. The Assessment Agent selects challenge difficulty and recommends pass, a different challenge, or review. All outputs use Zod contracts with reason codes, rationale, and evidence references. Agents can recommend and explain; only deterministic Phase 2 functions calculate metrics, score challenge submissions, and sign credentials.
+
+Text routing: `START → Evidence → (bounded collection / insufficient evidence / Integrity) → (human review / Assessment) → (issue / issue with limitations / human review) → END`. High or unknown integrity risk routes to the LangGraph interrupt for human review. Missing LLM credentials or invalid output also routes to review. Evidence collection is bounded to two rounds and challenge retry to one; no rejection outcome exists.
+
+The challenge registry now contains the original task plus two bounded variants. Hidden cases remain in the server-only challenge module. None of the variants execute candidate code.
+
+Required environment: `OPENAI_API_KEY` for LLM calls and `VERITY_SIGNING_SECRET` for credential signing. Missing `OPENAI_API_KEY` returns an explicit unavailable result. Structured model output is validated and retried once; invalid output after retry remains unavailable rather than being fabricated.
+
+Phase 3 limitations: synthetic inputs do not validate agent quality; model behavior and availability vary; memory checkpointer and process-local stores are prototype-only; the current graph/API boundary is not production authorization. Human review persistence, durable retries, challenge consumption, grant lookup, and revocation storage remain required for production.
 
 ## Synthetic data generation and limitations
 

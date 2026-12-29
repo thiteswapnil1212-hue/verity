@@ -237,6 +237,6 @@ export default function Home() {
         {metrics && <p className="hint" style={{ marginTop: 14 }}>{text(obj(metrics.verificationTime).note)}</p>}
       </section>}
     </main>
-    <footer className="footer">Verity · INCURSION 2027 RP-4 · Team THE LAST AVENGERS · Synthetic data only · Simulated Rings-style records</footer>
+    <footer className="footer">Verity · Proof over Profiles</footer>
   </>;
 }

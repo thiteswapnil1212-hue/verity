@@ -16,7 +16,7 @@ import {
   verifyCredential,
 } from "../lib/credential.ts";
 import { LlmUnavailableSchema, EvidenceAgentOutputSchema } from "../lib/contracts.ts";
-import { invokeValidated, runStructured } from "../lib/llm.ts";
+import { invokeValidated, runWithFallback } from "../lib/llm.ts";
 import { runVerification } from "../lib/graph.ts";
 import { Command } from "@langchain/langgraph";
 
@@ -177,6 +177,37 @@ test("invalid structured LLM output gets one retry and then an honest failure", 
   assert.equal(LlmUnavailableSchema.parse(failed).reason, "invalid_output");
 });
 
+test("Groq success returns the provider and validated shared schema", async () => {
+  const result = await runWithFallback(EvidenceAgentOutputSchema, [{ provider: "groq", invoke: async () => ({
+    recommendation: "proceed", reasonCodes: ["enough"], evidenceReferences: ["ev-1"], missingSources: [], rationale: "Evidence is sufficient.",
+  }) }]);
+  assert.equal(result.status, "available");
+  assert.equal(result.provider, "groq");
+  assert.equal(result.value.recommendation, "proceed");
+});
+
+test("Groq failure falls back once to Gemini and returns Gemini provider", async () => {
+  let groqCalls = 0;
+  let geminiCalls = 0;
+  const result = await runWithFallback(EvidenceAgentOutputSchema, [
+    { provider: "groq", invoke: async () => { groqCalls += 1; throw new Error("rate limited"); } },
+    { provider: "gemini", invoke: async () => { geminiCalls += 1; return { recommendation: "proceed", reasonCodes: ["ok"], evidenceReferences: ["ev-2"], missingSources: [], rationale: "Validated by fallback." }; } },
+  ]);
+  assert.equal(groqCalls, 2);
+  assert.equal(geminiCalls, 1);
+  assert.equal(result.status, "available");
+  assert.equal(result.provider, "gemini");
+});
+
+test("both providers unavailable returns an explicit unavailable state", async () => {
+  const result = await runWithFallback(EvidenceAgentOutputSchema, [
+    { provider: "groq", invoke: async () => { throw new Error("offline"); } },
+    { provider: "gemini", invoke: async () => { throw new Error("offline"); } },
+  ]);
+  assert.equal(LlmUnavailableSchema.parse(result).status, "unavailable");
+  assert.deepEqual(result.providersAttempted, ["groq", "gemini"]);
+});
+
 test("missing provider key routes the graph to human review honestly", async () => {
   delete process.env.OPENAI_API_KEY;
   const result = await runVerification({
@@ -190,12 +221,12 @@ test("missing provider key routes the graph to human review honestly", async () 
 
 function testAgents(records, assessmentRecommendation = "pass") {
   return {
-    evidence: async () => ({ status: "available", value: { recommendation: "proceed", reasonCodes: ["sources_sufficient"], evidenceReferences: ["source-1"], missingSources: [], rationale: "test supplied evidence" } }),
+    evidence: async () => ({ status: "available", provider: "groq", value: { recommendation: "proceed", reasonCodes: ["sources_sufficient"], evidenceReferences: ["source-1"], missingSources: [], rationale: "test supplied evidence" } }),
     integrity: async () => {
       const integrity = assessIntegrity({ records });
-      return { status: "available", value: { recommendation: integrity.risk === "moderate" || integrity.risk === "high" || integrity.risk === "unknown" ? "human_review" : "clear", reasonCodes: integrity.reasonCodes, evidenceReferences: integrity.evidenceReferences, rationale: "deterministic integrity review", integrity } };
+      return { status: "available", provider: "groq", value: { recommendation: integrity.risk === "moderate" || integrity.risk === "high" || integrity.risk === "unknown" ? "human_review" : "clear", reasonCodes: integrity.reasonCodes, evidenceReferences: integrity.evidenceReferences, rationale: "deterministic integrity review", integrity } };
     },
-    assessment: async () => ({ status: "available", value: { recommendation: assessmentRecommendation, reasonCodes: ["rubric_checked"], evidenceReferences: ["challenge-1"], rationale: "test rubric result", challengeDifficulty: "standard", explanationScore: 1 } }),
+    assessment: async () => ({ status: "available", provider: "groq", value: { recommendation: assessmentRecommendation, reasonCodes: ["rubric_checked"], evidenceReferences: ["challenge-1"], rationale: "test rubric result", challengeDifficulty: "standard", explanationScore: 1 } }),
   };
 }
 
@@ -224,14 +255,14 @@ test("evidence and challenge retry limits terminate further attempts", async () 
   assert.ok(genuine);
   let evidenceCalls = 0;
   const retryEvidence = testAgents(integrityRecords(genuine));
-  retryEvidence.evidence = async () => { evidenceCalls += 1; return { status: "available", value: { recommendation: "collect_more", reasonCodes: ["missing"], evidenceReferences: [], missingSources: ["witness_record"], rationale: "missing witness" } }; };
+  retryEvidence.evidence = async () => { evidenceCalls += 1; return { status: "available", provider: "groq", value: { recommendation: "collect_more", reasonCodes: ["missing"], evidenceReferences: [], missingSources: ["witness_record"], rationale: "missing witness" } }; };
   const insufficient = await runVerification(graphInput(genuine), "retry-evidence", retryEvidence);
   assert.equal(evidenceCalls, 2);
   assert.equal(insufficient.outcome, "insufficient_evidence");
 
   let assessmentCalls = 0;
   const retryChallenge = testAgents(integrityRecords(genuine));
-  retryChallenge.assessment = async () => { assessmentCalls += 1; return { status: "available", value: { recommendation: "retry_different_task", reasonCodes: ["retry"], evidenceReferences: ["challenge"], rationale: "retry once", challengeDifficulty: "standard", explanationScore: 0.5 } }; };
+  retryChallenge.assessment = async () => { assessmentCalls += 1; return { status: "available", provider: "groq", value: { recommendation: "retry_different_task", reasonCodes: ["retry"], evidenceReferences: ["challenge"], rationale: "retry once", challengeDifficulty: "standard", explanationScore: 0.5 } }; };
   const reviewed = await runVerification(graphInput(genuine), "retry-challenge", retryChallenge);
   assert.equal(assessmentCalls, 2);
   assert.equal(reviewed.challengeRetries, 1);

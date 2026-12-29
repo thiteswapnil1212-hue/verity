@@ -14,11 +14,11 @@ export async function POST(request: Request): Promise<Response> {
   const parsed = await readJson(request, Body); if ("response" in parsed) return parsed.response;
   const persona = SYNTHETIC_PERSONAS.find((entry) => entry.id === parsed.value.personaId); if (!persona) return errorResponse(404, "not_found", "Synthetic persona not found.");
   const id = crypto.randomUUID();
-  const records = persona.records.map((r, i) => ({ ...r, id: `${persona.id}-${i}`, witnessStatus: r.witnessRecord.status }));
+  const records = persona.records.map((r, i) => ({ ...r, id: `${persona.id}-${i}`, witnessStatus: r.witnessRecord.status, edited: r.edited, revisionCount: r.revisionCount }));
   const metrics = calculateMetrics({ skillId: "sample-skill", records: persona.records, asOf: new Date().toISOString() });
   let result: Awaited<ReturnType<typeof runVerification>>;
   try {
-    result = await runner({ verificationId: id, sources: [{ id: "synthetic-activity", kind: "activity_record", origin: "synthetic fixture", observedAt: new Date().toISOString(), recordIds: records.map((r) => r.id), synthetic: true }], records: persona.records, integrityRecords: records, requiredSourceKinds: ["activity_record"], evidenceScore: metrics.skillEvidence.aggregateScore ?? 0, evidenceConfidence: metrics.evidenceConfidence.score, explanation: "Synthetic demo explanation." }, id);
+    result = await runner({ verificationId: id, sources: [{ id: "synthetic-activity", kind: "activity_record", origin: "synthetic fixture", observedAt: new Date().toISOString(), recordIds: records.map((r) => r.id), synthetic: true }], records: persona.records, integrityRecords: records, requiredSourceKinds: ["activity_record"], evidenceScore: metrics.skillEvidence.aggregateScore ?? 0, evidenceConfidence: metrics.evidenceConfidence.score, explanation: "" }, id);
   } catch { return errorResponse(503, "verification_unavailable", "Verification could not be started."); }
   const interruptions = (result as unknown as { __interrupt__?: Array<{ value?: { kind?: string } }> }).__interrupt__;
   const challengeRequired = interruptions?.some((item) => item.value?.kind === "challenge_required") ?? false;
@@ -28,7 +28,7 @@ export async function POST(request: Request): Promise<Response> {
     attempt = await issueChallengeAttempt(apiState.challenges, subject, new Date(), 30 * 60 * 1000, challenge.id);
     apiState.tokenVerification.set(attempt.token, id);
   }
-  const row = { id, subject, persona: persona.id, outcome: challengeRequired ? "challenge_required" : result.outcome ?? "human_review", trace: result.trace, reasons: result.trace.map((event) => event.event), evidenceReferences: records.map((record) => `activity:${record.id}`) };
+  const row = { id, subject, persona: persona.id, displayName: `Synthetic ${persona.label.replaceAll("_", " ")} persona`, outcome: challengeRequired ? "challenge_required" : result.outcome ?? "human_review", trace: result.trace, reasons: result.trace.map((event) => event.event), evidenceReferences: records.map((record) => `activity:${record.id}`) };
   apiState.verifications.set(id, row);
-  return json({ synthetic: true, verificationId: id, traceId: row.trace.at(-1)?.id ?? id, outcome: row.outcome, ...(attempt && challenge ? { challenge: { prompt: challenge.prompt, visibleTests: challenge.visibleExamples, ...attempt } } : {}), trace: row.trace });
+  return json({ synthetic: true, verificationId: id, traceId: row.trace.at(-1)?.id ?? id, outcome: row.outcome, ...(attempt && challenge ? { challenge: { challengeId: challenge.id, operation: challenge.operation, prompt: challenge.prompt, visibleTests: challenge.visibleExamples, ...attempt } } : {}), trace: row.trace });
 }

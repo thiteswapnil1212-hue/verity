@@ -7,6 +7,6 @@ export async function POST(request: Request): Promise<Response> {
   const parsed = await readJson(request, Body); if ("response" in parsed) return parsed.response;
   if (!apiState.verifications.has(parsed.value.verificationId)) return errorResponse(404, "not_found", "Verification not found.");
   const challenge = visibleChallenge(parsed.value.challengeId); if (!challenge) return errorResponse(404, "not_found", "Challenge not found.");
-  try { const attempt = await issueChallengeAttempt(apiState.challenges, subject, new Date(), 30 * 60 * 1000, challenge.id); apiState.tokenVerification.set(attempt.token, parsed.value.verificationId); return json({ prompt: challenge.prompt, visibleTests: challenge.visibleExamples, ...attempt }); }
+  try { const attempt = await issueChallengeAttempt(apiState.challenges, subject, new Date(), 30 * 60 * 1000, challenge.id); apiState.tokenVerification.set(attempt.token, parsed.value.verificationId); return json({ challengeId: challenge.id, operation: challenge.operation, prompt: challenge.prompt, visibleTests: challenge.visibleExamples, ...attempt }); }
   catch { return errorResponse(400, "challenge_unavailable", "Challenge could not be started."); }
 }

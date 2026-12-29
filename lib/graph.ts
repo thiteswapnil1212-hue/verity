@@ -5,7 +5,7 @@ import { VerificationStateSchema, TraceEventSchema, type TraceEvent } from "./co
 import { evidenceAgent, integrityAgent, assessmentAgent } from "./agents.ts";
 import type { EvidenceSource } from "./contracts.ts";
 import type { ActivityRecord } from "./data.ts";
-import type { IntegrityRecord } from "./integrity.ts";
+import { assessIntegrity, type IntegrityRecord } from "./integrity.ts";
 
 export type VerificationInput = {
   verificationId: string;
@@ -27,6 +27,7 @@ type RunState = VerificationInput & {
   trace: TraceEvent[];
   missingSources: string[];
   integrityRisk: "low" | "moderate" | "high" | "unknown";
+  integrityRequiresReview: boolean;
   llmUnavailable: boolean;
   challengeCompleted: boolean;
 };
@@ -41,6 +42,7 @@ const State = Annotation.Root({
   trace: Annotation<TraceEvent[]>({ reducer: (left, right) => left.concat(right), default: () => [] }),
   missingSources: Annotation<string[]>(), integrityRisk: Annotation<RunState["integrityRisk"]>(),
   llmUnavailable: Annotation<boolean>(), challengeCompleted: Annotation<boolean>(),
+  integrityRequiresReview: Annotation<boolean>(),
 });
 
 function event(actor: TraceEvent["actor"], name: string, details: TraceEvent["details"]): TraceEvent {
@@ -72,38 +74,54 @@ export function createVerificationGraph(agents: AgentSet = { evidence: evidenceA
       };
     })
     .addNode("integrity", async (state) => {
-      const result = await agents.integrity({ records: state.integrityRecords });
+      // Deterministic integrity signal is authoritative: an LLM "clear"
+      // recommendation can never override requiresHumanReview.
+      const deterministic = assessIntegrity({ records: state.integrityRecords });
+      const result = await agents.integrity({ records: state.integrityRecords, priorIntegrity: deterministic });
       if (result.status === "unavailable") return { llmUnavailable: true, outcome: "human_review" as const,
+        integrityRisk: deterministic.risk, integrityRequiresReview: true,
         verification: { status: "needs_human_review" as const, phase: "integrity" as const, updatedAt: new Date().toISOString() },
-        trace: [event("integrity", "llm_unavailable", { reason: result.reason })] };
-      return { integrityRisk: result.value.integrity.risk,
-        outcome: result.value.recommendation === "human_review" ? "human_review" as const : null,
-        verification: { status: "assessing" as const, phase: "integrity" as const, updatedAt: new Date().toISOString() },
-        trace: [event("integrity", "integrity_recommendation", { provider: result.provider, recommendation: result.value.recommendation, risk: result.value.integrity.risk, reasonCodes: result.value.reasonCodes.join(","), evidenceReferences: result.value.evidenceReferences.join(",") })] };
+        trace: [event("integrity", "llm_unavailable", { reason: result.reason, deterministicRisk: deterministic.risk })] };
+      const requiresReview = deterministic.requiresHumanReview
+        || result.value.integrity.requiresHumanReview
+        || result.value.recommendation === "human_review";
+      return { integrityRisk: deterministic.risk,
+        integrityRequiresReview: requiresReview,
+        outcome: requiresReview ? "human_review" as const : null,
+        verification: { status: requiresReview ? "needs_human_review" as const : "assessing" as const, phase: "integrity" as const, updatedAt: new Date().toISOString() },
+        trace: [event("integrity", "integrity_recommendation", { provider: result.provider, recommendation: result.value.recommendation, risk: deterministic.risk, deterministicRequiresReview: deterministic.requiresHumanReview, reasonCodes: deterministic.reasonCodes.join(","), evidenceReferences: deterministic.evidenceReferences.join(",") })] };
     })
     .addNode("challenge", async (state) => {
-      const score = state.challengeScore ?? interrupt({ kind: "challenge_required", verificationId: state.verificationId });
-      return { challengeScore: score as number, challengeCompleted: true,
-        trace: [event("assessment", "challenge_evaluated", { score: score as number, retry: state.challengeRetries })],
+      const resumed = state.challengeScore === undefined
+        ? interrupt({ kind: "challenge_required", verificationId: state.verificationId, retry: state.challengeRetries })
+        : undefined;
+      const payload = typeof resumed === "number"
+        ? { score: resumed, explanation: state.explanation }
+        : resumed as { score: number; explanation?: string } | undefined;
+      const score = payload?.score ?? state.challengeScore ?? 0;
+      return { challengeScore: score, challengeCompleted: true,
+        explanation: payload?.explanation ?? state.explanation,
+        trace: [event("assessment", "challenge_evaluated", { score, retry: state.challengeRetries })],
         verification: { status: "assessing" as const, phase: "challenge" as const, updatedAt: new Date().toISOString() } };
     })
     .addNode("assessment", async (state) => {
       const result = await agents.assessment({
         confidence: { score: state.evidenceConfidence, band: state.evidenceConfidence >= 0.75 ? "high" : state.evidenceConfidence >= 0.4 ? "moderate" : "low", factors: [] },
-        integrity: { risk: state.integrityRisk, indicators: [], reasonCodes: [], evidenceReferences: [], requiresHumanReview: state.integrityRisk !== "low" },
+        integrity: { risk: state.integrityRisk, indicators: [], reasonCodes: [], evidenceReferences: [], requiresHumanReview: state.integrityRequiresReview },
         challengeScore: state.challengeScore, explanation: state.explanation,
       });
       if (result.status === "unavailable") return { llmUnavailable: true, outcome: "human_review" as const,
         verification: { status: "needs_human_review" as const, phase: "challenge" as const, updatedAt: new Date().toISOString() },
         trace: [event("assessment", "llm_unavailable", { reason: result.reason })] };
       const recommendation = result.value.recommendation === "retry_different_task" && state.challengeRetries >= 1 ? "human_review" : result.value.recommendation;
-      const outcome = recommendation === "human_review" ? "human_review" as const
+      const outcome = recommendation === "retry_different_task" ? null
+        : recommendation === "human_review" ? "human_review" as const
         : state.evidenceScore < 0.35 ? "insufficient_evidence" as const
           : state.evidenceConfidence < 0.55 || state.integrityRisk === "moderate" ? "issue_with_limitations" as const : "issue" as const;
       return { outcome, challengeScore: recommendation === "retry_different_task" ? undefined : state.challengeScore,
         challengeRetries: state.challengeRetries + (result.value.recommendation === "retry_different_task" && state.challengeRetries < 1 ? 1 : 0),
-        verification: { status: outcome === "human_review" ? "needs_human_review" as const : "verified" as const, phase: "complete" as const, updatedAt: new Date().toISOString() },
-        trace: [event("assessment", "assessment_recommendation", { provider: result.provider, recommendation, outcome, reasonCodes: result.value.reasonCodes.join(","), evidenceReferences: result.value.evidenceReferences.join(",") })] };
+        verification: { status: outcome === "human_review" ? "needs_human_review" as const : outcome === null ? "assessing" as const : "verified" as const, phase: outcome === null ? "challenge" as const : "complete" as const, updatedAt: new Date().toISOString() },
+        trace: [event("assessment", "assessment_recommendation", { provider: result.provider, recommendation, outcome: outcome ?? "challenge_retry", reasonCodes: result.value.reasonCodes.join(","), evidenceReferences: result.value.evidenceReferences.join(",") })] };
     })
     .addNode("human_review", async (state) => {
       const decision = interrupt({ kind: "human_review", message: "Review uncertain verification evidence." });
@@ -114,9 +132,9 @@ export function createVerificationGraph(agents: AgentSet = { evidence: evidenceA
     .addConditionalEdges(START, () => "evidence", { evidence: "evidence" })
     .addNode("insufficient", async () => ({ outcome: "insufficient_evidence" as const }))
     .addConditionalEdges("evidence", (state) => state.outcome !== null ? "review" : state.missingSources.length > 0 ? state.evidenceAttempts >= 2 ? "insufficient" : "collect" : "integrity", { review: "human_review", insufficient: "insufficient", collect: "evidence", integrity: "integrity" })
-    .addConditionalEdges("integrity", (state) => state.outcome !== null ? "review" : state.integrityRisk === "high" || state.integrityRisk === "unknown" ? "review" : "challenge", { review: "human_review", challenge: "challenge" })
+    .addConditionalEdges("integrity", (state) => state.outcome !== null || state.integrityRequiresReview ? "review" : "challenge", { review: "human_review", challenge: "challenge" })
     .addEdge("challenge", "assessment")
-    .addConditionalEdges("assessment", (state) => state.outcome === "human_review" ? "review" : state.challengeRetries > 0 && state.challengeRetries <= 1 ? "retry" : "finish", { review: "human_review", retry: "challenge", finish: END })
+    .addConditionalEdges("assessment", (state) => state.outcome === "human_review" ? "review" : state.outcome === null ? "retry" : "finish", { review: "human_review", retry: "challenge", finish: END })
     .addEdge("human_review", END)
     .addEdge("insufficient", END);
   return graph.compile({ checkpointer: new MemorySaver() });
@@ -127,11 +145,11 @@ const defaultGraph = createVerificationGraph();
 export async function runVerification(input: VerificationInput, threadId: string, agents?: AgentSet) {
   const initial: RunState = { ...input,
     verification: VerificationStateSchema.parse({ status: "queued", phase: "intake", updatedAt: new Date().toISOString() }),
-    evidenceAttempts: 0, challengeRetries: 0, outcome: null, trace: [], missingSources: [], integrityRisk: "unknown", llmUnavailable: false, challengeCompleted: false };
+    evidenceAttempts: 0, challengeRetries: 0, outcome: null, trace: [], missingSources: [], integrityRisk: "unknown", integrityRequiresReview: false, llmUnavailable: false, challengeCompleted: false };
   return (agents ? createVerificationGraph(agents) : defaultGraph).invoke(initial, { configurable: { thread_id: threadId } });
 }
 
-export async function resumeVerification(threadId: string, decision: "issue_with_limitations" | "continue_review" | number) {
+export async function resumeVerification(threadId: string, decision: "issue_with_limitations" | "continue_review" | number | { score: number; explanation: string }) {
   const { Command } = await import("@langchain/langgraph");
   return defaultGraph.invoke(new Command({ resume: decision }), { configurable: { thread_id: threadId } });
 }

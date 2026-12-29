@@ -2,7 +2,7 @@
 
 ## Scope and dependencies
 
-Phase 1 established typed contracts and synthetic fixtures. Phase 2 adds deterministic metrics, integrity checks, a bounded challenge evaluator, and credential utilities. Phase 3 adds a LangGraph Captain and server-side structured LLM reasoning. There is still no UI or API implementation.
+Phase 1 established typed contracts and synthetic fixtures. Phase 2 adds deterministic metrics, integrity checks, a bounded challenge evaluator, and credential utilities. Phase 3 adds a LangGraph Captain and server-side structured LLM reasoning. Phase 4 adds server-only Next.js API routes; no UI is included.
 
 - **Next.js** provides the planned application and server route foundation.
 - **React** is the rendering runtime used by Next.js.
@@ -47,9 +47,23 @@ Treat all submitted records as untrusted. Validate them server-side with Zod, au
 
 The first local MVP can use in-memory or explicitly supplied fixture data for demonstrations. This is ephemeral, single-process storage: it is not durable, multi-user safe, auditable across restarts, or suitable for production personal records. A production deployment needs a reviewed database design, retention/deletion policy, access controls, backups, and audit logging. PostgreSQL is a planned option, not a Phase 1 dependency.
 
-## Planned API contracts
+## Phase 4 API contracts and decisions
 
-No endpoints are implemented yet. Future server-side contracts should use Zod schemas for intake, verification status, challenge submission/result, credential issuance, and credential verification. Responses should distinguish `skillEvidence`, `evidenceConfidence`, `integrity`, and `verification` state. Credential signing endpoints must never expose private keys. Identity disclosure should be a separately authorized operation that checks the grant server-side. The exact endpoint shapes, authentication, and error envelopes remain for a later phase.
+All handlers use JSON error envelopes `{ error: { code, message } }`, validate bodies and query parameters with Zod, and do not return stack traces. Student, verifier, and reviewer requests use separate bearer tokens from `VERITY_STUDENT_TOKEN`, `VERITY_VERIFIER_TOKEN`, and `VERITY_REVIEWER_TOKEN`. These tokens are a prototype auth boundary, not a substitute for an identity provider or per-user authorization.
+
+- `POST /api/verification/start`: student bearer plus `{ personaId }`; starts the Captain on an explicitly synthetic persona.
+- `POST /api/challenge/start`: student bearer plus `{ challengeId, verificationId }`; returns prompt, visible examples, one-time token, and expiry. Hidden tests stay server-side.
+- `POST /api/challenge/submit`: student bearer plus `{ token, verificationId, submission }`; scores server-side and rejects replay.
+- `GET /api/credential/verify?credentialId=...`: verifier bearer; blind by default. Identity is added only after a valid credential and unexpired grant for that verifier.
+- `POST /api/disclosure/grant`: student bearer plus `{ verifierId, expiresAt }`; records a single-viewer grant.
+- `GET /api/review/queue` and `POST /api/review/decide`: reviewer bearer only; return reason/reference data and record a review decision.
+- `GET /api/trace?verificationId=...`: student owner or reviewer; returns structured trace events.
+- `GET /api/metrics`: reviewer bearer; recomputes confusion metrics from the 60 held-out synthetic cases and labels the result synthetic.
+- `GET /api/status`: public non-secret service/configuration status.
+
+`lib/api.ts` stores state in a process-global in-memory object and deterministically seeds the demo credential from `VERITY_SIGNING_SECRET`. This survives route-module reloads within one warm process, but not cold starts, multiple instances, or serverless scaling. Production needs durable transactional storage for attempts, grants, credentials, reviews, verification state, and traces. Scores in requests are not used; metrics are recomputed server-side. No handler returns hidden challenge cases or secret values.
+
+The API build also declares `@types/node` and `@types/react` as development dependencies because Next.js requires those declarations for its production TypeScript build. `/api/status` reports provider configuration only (`availability: not_probed`); it does not contact a paid provider as a health check.
 
 ## Phase 2 verification
 

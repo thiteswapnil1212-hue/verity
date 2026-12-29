@@ -9,6 +9,7 @@
  * representative, statistically independent in a scientific sense, or safe
  * for model claims. Keep evaluation data server-side in any future app.
  */
+import "server-only";
 
 export const PERSONA_LABELS = [
   "genuine",
@@ -33,6 +34,9 @@ export type ActivityRecord = {
   errors: number;
   fixTimeMinutes: number;
   witnessRecord: WitnessRecord;
+  /** Synthetic provenance metadata: set only for edited archetype records. */
+  edited?: boolean;
+  revisionCount?: number;
 };
 
 export type SyntheticPersona = {
@@ -73,6 +77,8 @@ function buildRecords(label: PersonaLabel, seed: number, startDate: string): Act
     let errors = Math.floor(random() * 3);
     let fixTimeMinutes = 10 + Math.floor(random() * 51);
     let witnessStatus: WitnessRecord["status"] = random() > 0.2 ? "confirmed" : "unavailable";
+    let edited = false;
+    let revisionCount = 0;
 
     // These are transparent recipe variations for synthetic examples only.
     switch (label) {
@@ -81,7 +87,11 @@ function buildRecords(label: PersonaLabel, seed: number, startDate: string): Act
         tasks = Math.max(1, tasks + jitter());
         break;
       case "edited":
-        if (index % 7 === 0) hours = Math.min(10, hours + 2);
+        if (index % 7 === 0) {
+          hours = Math.min(10, hours + 2);
+          edited = true;
+          revisionCount = 3;
+        }
         break;
       case "scripted":
         hours = 4;
@@ -114,6 +124,7 @@ function buildRecords(label: PersonaLabel, seed: number, startDate: string): Act
         status: witnessStatus,
         reference: `synthetic-${label}-${seed}-${index + 1}`,
       },
+      ...(edited ? { edited, revisionCount } : {}),
     };
   });
 }

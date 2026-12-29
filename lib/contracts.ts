@@ -130,3 +130,38 @@ export const TraceEventSchema = z.object({
   details: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
 });
 export type TraceEvent = z.infer<typeof TraceEventSchema>;
+
+export const LlmUnavailableSchema = z.object({
+  status: z.literal("unavailable"),
+  reason: z.enum(["missing_api_key", "invalid_output", "provider_error"]),
+  retryCount: z.number().int().min(0).max(1),
+});
+export type LlmUnavailable = z.infer<typeof LlmUnavailableSchema>;
+
+const AgentCommonShape = {
+  reasonCodes: z.array(z.string().min(1)),
+  evidenceReferences: z.array(z.string().min(1)),
+  rationale: z.string().min(1).max(1200),
+};
+
+export const EvidenceAgentOutputSchema = z.object({
+  ...AgentCommonShape,
+  recommendation: z.enum(["collect_more", "proceed", "human_review"]),
+  missingSources: z.array(z.string().min(1)),
+});
+export type EvidenceAgentOutput = z.infer<typeof EvidenceAgentOutputSchema>;
+
+export const IntegrityAgentOutputSchema = z.object({
+  ...AgentCommonShape,
+  recommendation: z.enum(["clear", "deeper_check", "human_review"]),
+  integrity: IntegrityResultSchema,
+});
+export type IntegrityAgentOutput = z.infer<typeof IntegrityAgentOutputSchema>;
+
+export const AssessmentAgentOutputSchema = z.object({
+  ...AgentCommonShape,
+  challengeDifficulty: z.enum(["introductory", "standard", "advanced"]),
+  recommendation: z.enum(["pass", "retry_different_task", "human_review"]),
+  explanationScore: z.number().min(0).max(1),
+});
+export type AssessmentAgentOutput = z.infer<typeof AssessmentAgentOutputSchema>;

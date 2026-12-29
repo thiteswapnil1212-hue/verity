@@ -9,14 +9,68 @@ Machine flags uncertainty, humans decide doubtful cases, nobody is auto-rejected
 INCURSION 2027 · Rogue Protocol RP-4 · Team THE LAST AVENGERS
 
 ## Status
-Scratch start. Prototype under development.
+
+Phase 4 complete: foundation, deterministic core, LangGraph agentic layer and
+API layer are implemented and tested. UI (Phase 5) is next.
 Synthetic data only, clearly labelled. No real personal data.
 Simulated Rings-style records; real integration per sponsor documentation.
+No Rings API is invented or claimed.
 
-## Planned stack
-Next.js + TypeScript · LangGraph Captain · LLM agents (Evidence, Integrity, Assessment)
-Deterministic tools for metrics, challenge tests, signing and verification.
-Server-side credential signing. PostgreSQL in production.
+## How it works
+
+- LangGraph Verification Captain routes by state: evidence, integrity,
+  challenge, assessment, human review. Conditional routing, bounded retries,
+  never auto-reject.
+- Evidence, Integrity and Assessment agents use an LLM (Groq primary,
+  Gemini fallback) with structured, schema-validated output and a 15 second
+  per-provider timeout. Missing keys or timeouts return an honest
+  unavailable state and route to human review.
+- Deterministic tools compute the six skill parameters, integrity signals,
+  challenge hidden tests and credential signing. An LLM recommendation can
+  never override a deterministic human-review signal.
+- Skill evidence, evidence confidence and integrity risk are separate.
+  Consistency and recency affect confidence only, never skill directly.
+- Credentials are HMAC-signed server-side. Blind verification hides identity;
+  the owning student can grant disclosure to one verifier. Verification
+  returns English and Hindi summaries with proves / does-not-prove.
+
+## Stack
+
+Next.js + TypeScript · LangGraph · Groq / Gemini · Zod · Vercel planned.
+Synthetic JSON fixtures for the MVP; PostgreSQL planned for production
+users, credential revocation, grants and audit history.
 
 ## Setup
-Coming with first code phase.
+
+```bash
+npm install
+cp .env.example .env.local   # fill values yourself, never commit keys
+npm run typecheck
+npm test
+npm run build
+npm run start
+```
+
+Environment variables (server-side only): `GROQ_API_KEY`, `LLM_BASE_URL`,
+`LLM_MODEL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VERITY_SIGNING_SECRET`
+(at least 32 characters), `VERITY_STUDENT_TOKEN`, `VERITY_REVIEWER_TOKEN`,
+`VERITY_VERIFIER_TOKEN`.
+
+## Demo flow (API)
+
+1. `POST /api/verification/start` with a synthetic persona id.
+2. Genuine persona returns a live challenge; scripted, padded, edited and
+   sync-mismatch personas route to human review deterministically.
+3. `POST /api/challenge/submit` scores hidden tests server-side and resumes
+   the Captain; a retry request returns a new task, never a credential.
+4. Issued credential verifies blind via `GET /api/credential/verify`;
+   `POST /api/disclosure/grant` lets the owner reveal identity to one verifier.
+5. `GET /api/metrics` reports held-out synthetic precision, recall and
+   false-positive/false-negative rates, labelled synthetic.
+
+## Limitations
+
+Synthetic archetype labels are generator labels, not real-world ground truth.
+In-memory prototype state does not survive serverless cold starts.
+HMAC verification is server-side for the MVP; asymmetric public-key
+verification and a revocation registry are production work.

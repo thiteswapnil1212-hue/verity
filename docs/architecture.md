@@ -86,3 +86,23 @@ Phase 3 limitations: synthetic inputs do not validate agent quality; model behav
 `lib/data.ts` labels every fixture synthetic. Six persona recipes create 30 daily records apiece, and a separate generator pass creates 60 held-out cases (ten per known archetype) with independent seeds, IDs, and a separate date window. Each record includes date, hours, tasks, difficulty, errors, fix time, and a witness record. The generator is reproducible and intentionally simple so its assumptions are inspectable.
 
 These cases are not real observations, not a representative sample, and not validated indicators of dishonesty. Archetype labels are generator labels, not ground truth about a real person. Shared recipe structure means the held-out set is only separated from direct record reuse; it does not establish scientific independence or model generalization. Do not use these fixtures for real decisions or make performance claims from them. Keep held-out cases server-side if a client application is added.
+
+## Audit fixes (pre-Phase 5)
+
+- Challenge retry: assessment `retry_different_task` pauses the graph at the
+  challenge interrupt; the API issues a fresh attempt for a different variant
+  and issues no credential until a final outcome. The student's real
+  explanation travels with the resumed challenge result to assessment.
+- Deterministic integrity `requiresHumanReview` overrides any LLM "clear"
+  recommendation in the Captain. Scripted, padded, edited and sync-mismatch
+  synthetic personas route to human review deterministically.
+- Edited synthetic records carry explicit edit provenance metadata, so the
+  held-out evaluation flags edited cases; recall is remeasured in tests.
+- LLM calls have a 15 second per-provider timeout and zero SDK retries.
+  Timeout returns an honest unavailable state and routes to human review.
+- Disclosure grants require the credential id and authenticated ownership;
+  identity is stored when a credential is issued, not only for the demo card.
+- Credential verification returns synthetic labelling, English/Hindi
+  summaries, proves/does-not-prove and the actual fields disclosed.
+- Metrics report synthetic evaluation time honestly; employer verification
+  time is not claimed from that endpoint.

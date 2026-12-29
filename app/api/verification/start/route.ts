@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { SYNTHETIC_PERSONAS } from "../../../../lib/data.ts";
 import { calculateMetrics } from "../../../../lib/metrics.ts";
+import { assessIntegrity } from "../../../../lib/integrity.ts";
 import { runVerification } from "../../../../lib/graph.ts";
 import { apiState, auth, errorResponse, json, readJson } from "../../../../lib/api.ts";
 import { CHALLENGE_ID, issueChallengeAttempt, visibleChallenge } from "../../../../lib/challenge.ts";
@@ -30,5 +31,5 @@ export async function POST(request: Request): Promise<Response> {
   }
   const row = { id, subject, persona: persona.id, displayName: `Synthetic ${persona.label.replaceAll("_", " ")} persona`, outcome: challengeRequired ? "challenge_required" : result.outcome ?? "human_review", trace: result.trace, reasons: result.trace.map((event) => event.event), evidenceReferences: records.map((record) => `activity:${record.id}`) };
   apiState.verifications.set(id, row);
-  return json({ synthetic: true, verificationId: id, traceId: row.trace.at(-1)?.id ?? id, outcome: row.outcome, ...(attempt && challenge ? { challenge: { challengeId: challenge.id, operation: challenge.operation, prompt: challenge.prompt, visibleTests: challenge.visibleExamples, ...attempt } } : {}), trace: row.trace });
+  return json({ synthetic: true, personaId: persona.id, metrics, integrity: assessIntegrity({ records }), evidence: persona.records.map((r) => ({ date: r.date, hours: r.hours, tasks: r.tasks, difficulty: r.difficulty, errors: r.errors, witnessStatus: r.witnessRecord.status })), verificationId: id, traceId: row.trace.at(-1)?.id ?? id, outcome: row.outcome, ...(attempt && challenge ? { challenge: { challengeId: challenge.id, operation: challenge.operation, prompt: challenge.prompt, visibleTests: challenge.visibleExamples, ...attempt } } : {}), trace: row.trace });
 }

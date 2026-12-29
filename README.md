@@ -10,8 +10,9 @@ INCURSION 2027 · Rogue Protocol RP-4 · Team THE LAST AVENGERS
 
 ## Status
 
-Phase 4 complete: foundation, deterministic core, LangGraph agentic layer and
-API layer are implemented and tested. UI (Phase 5) is next.
+Phase 5 complete: foundation, deterministic core, LangGraph agentic layer,
+API layer and enterprise UI (student, employer, reviewer, evaluation) are
+implemented and tested.
 Synthetic data only, clearly labelled. No real personal data.
 Simulated Rings-style records; real integration per sponsor documentation.
 No Rings API is invented or claimed.
@@ -56,7 +57,12 @@ Environment variables (server-side only): `GROQ_API_KEY`, `LLM_BASE_URL`,
 (at least 32 characters), `VERITY_STUDENT_TOKEN`, `VERITY_REVIEWER_TOKEN`,
 `VERITY_VERIFIER_TOKEN`.
 
-## Demo flow (API)
+## Demo flow (UI)
+
+Open the app, enter the demo role tokens from your server environment
+(student / reviewer / verifier) in the matching portal, choose a synthetic
+persona and run verification. The same flow is available over the API:
+
 
 1. `POST /api/verification/start` with a synthetic persona id.
 2. Genuine persona returns a live challenge; scripted, padded, edited and

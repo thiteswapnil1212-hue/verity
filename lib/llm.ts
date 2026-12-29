@@ -30,9 +30,19 @@ export async function invokeValidated<T>(
 }
 
 export async function runStructured<T>(schema: z.ZodType<T>, prompt: string): Promise<LlmResult<T>> {
-  const apiKey = runtime.process?.env?.OPENAI_API_KEY;
+  const apiKey = runtime.process?.env?.GROQ_API_KEY;
   if (!apiKey) return LlmUnavailableSchema.parse({ status: "unavailable", reason: "missing_api_key", retryCount: 0 });
-  const model = new ChatOpenAI({ apiKey, model: runtime.process?.env?.VERITY_LLM_MODEL ?? "gpt-4o-mini", temperature: 0 });
+  const baseURL = runtime.process?.env?.LLM_BASE_URL;
+  const modelName = runtime.process?.env?.LLM_MODEL;
+  if (!baseURL || !modelName) {
+    return LlmUnavailableSchema.parse({ status: "unavailable", reason: "provider_error", retryCount: 0 });
+  }
+  const model = new ChatOpenAI({
+    apiKey,
+    model: modelName,
+    temperature: 0,
+    configuration: { baseURL },
+  });
   const structured = model.withStructuredOutput(schema, { method: "json_schema" });
   return invokeValidated(schema, async (correction) => structured.invoke(`${prompt}\n${correction}`));
 }

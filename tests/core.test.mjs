@@ -15,6 +15,10 @@ import {
   issueCredential,
   verifyCredential,
 } from "../lib/credential.ts";
+import { LlmUnavailableSchema, EvidenceAgentOutputSchema } from "../lib/contracts.ts";
+import { invokeValidated, runStructured } from "../lib/llm.ts";
+import { runVerification } from "../lib/graph.ts";
+import { Command } from "@langchain/langgraph";
 
 function integrityRecords(persona) {
   return persona.records.map((record, index) => ({
@@ -161,4 +165,88 @@ test("credential tampering fails verification and identity stays hidden without 
   assert.deepEqual(await discloseIdentity(identity, credential, "verifier-a", () => grant, now), identity);
   assert.equal(credentialSummary(credential, "en").doesNotProve.length > 0, true);
   assert.equal(credentialSummary(credential, "hi").language, "hi");
+});
+
+test("invalid structured LLM output gets one retry and then an honest failure", async () => {
+  let calls = 0;
+  const failed = await invokeValidated(EvidenceAgentOutputSchema, async () => {
+    calls += 1;
+    return { recommendation: "made-up" };
+  });
+  assert.equal(calls, 2);
+  assert.equal(LlmUnavailableSchema.parse(failed).reason, "invalid_output");
+});
+
+test("missing provider key routes the graph to human review honestly", async () => {
+  delete process.env.OPENAI_API_KEY;
+  const result = await runVerification({
+    verificationId: "test-run",
+    sources: [], records: [], integrityRecords: [], requiredSourceKinds: ["activity_record"],
+    evidenceScore: 0, evidenceConfidence: 0, explanation: "",
+  }, "thread-test-run");
+  assert.equal(result.outcome, "human_review");
+  assert.equal(result.llmUnavailable, true);
+});
+
+function testAgents(records, assessmentRecommendation = "pass") {
+  return {
+    evidence: async () => ({ status: "available", value: { recommendation: "proceed", reasonCodes: ["sources_sufficient"], evidenceReferences: ["source-1"], missingSources: [], rationale: "test supplied evidence" } }),
+    integrity: async () => {
+      const integrity = assessIntegrity({ records });
+      return { status: "available", value: { recommendation: integrity.risk === "moderate" || integrity.risk === "high" || integrity.risk === "unknown" ? "human_review" : "clear", reasonCodes: integrity.reasonCodes, evidenceReferences: integrity.evidenceReferences, rationale: "deterministic integrity review", integrity } };
+    },
+    assessment: async () => ({ status: "available", value: { recommendation: assessmentRecommendation, reasonCodes: ["rubric_checked"], evidenceReferences: ["challenge-1"], rationale: "test rubric result", challengeDifficulty: "standard", explanationScore: 1 } }),
+  };
+}
+
+function graphInput(persona, confidence = 0.9) {
+  const integrity = integrityRecords(persona);
+  return { verificationId: persona.id, sources: [{ id: "source-1", kind: "activity_record", origin: "synthetic fixture", observedAt: "2026-12-30T00:00:00.000Z", recordIds: integrity.map((record) => record.id), synthetic: true }], records: persona.records, integrityRecords: integrity, requiredSourceKinds: ["activity_record"], evidenceScore: 0.8, evidenceConfidence: confidence, challengeScore: 0.95, explanation: "positive zero empty negative" };
+}
+
+test("persona routes: genuine challenge then issue; scripted review; irregular with limitations", async () => {
+  const genuine = SYNTHETIC_PERSONAS.find((persona) => persona.label === "genuine");
+  const scripted = SYNTHETIC_PERSONAS.find((persona) => persona.label === "scripted");
+  const irregular = SYNTHETIC_PERSONAS.find((persona) => persona.label === "irregular_genuine");
+  assert.ok(genuine && scripted && irregular);
+  const genuineRun = await runVerification(graphInput(genuine), "route-genuine", testAgents(integrityRecords(genuine)));
+  assert.equal(genuineRun.outcome, "issue");
+  assert.deepEqual(genuineRun.trace.map((entry) => entry.event), ["evidence_recommendation", "integrity_recommendation", "challenge_evaluated", "assessment_recommendation"]);
+  const scriptedRun = await runVerification(graphInput(scripted), "route-scripted", testAgents(integrityRecords(scripted)));
+  assert.equal(scriptedRun.outcome, "human_review");
+  const irregularRun = await runVerification(graphInput(irregular, 0.5), "route-irregular", testAgents(integrityRecords(irregular)));
+  assert.equal(irregularRun.outcome, "issue_with_limitations");
+  assert.equal(irregularRun.evidenceScore, 0.8);
+});
+
+test("evidence and challenge retry limits terminate further attempts", async () => {
+  const genuine = SYNTHETIC_PERSONAS.find((persona) => persona.label === "genuine");
+  assert.ok(genuine);
+  let evidenceCalls = 0;
+  const retryEvidence = testAgents(integrityRecords(genuine));
+  retryEvidence.evidence = async () => { evidenceCalls += 1; return { status: "available", value: { recommendation: "collect_more", reasonCodes: ["missing"], evidenceReferences: [], missingSources: ["witness_record"], rationale: "missing witness" } }; };
+  const insufficient = await runVerification(graphInput(genuine), "retry-evidence", retryEvidence);
+  assert.equal(evidenceCalls, 2);
+  assert.equal(insufficient.outcome, "insufficient_evidence");
+
+  let assessmentCalls = 0;
+  const retryChallenge = testAgents(integrityRecords(genuine));
+  retryChallenge.assessment = async () => { assessmentCalls += 1; return { status: "available", value: { recommendation: "retry_different_task", reasonCodes: ["retry"], evidenceReferences: ["challenge"], rationale: "retry once", challengeDifficulty: "standard", explanationScore: 0.5 } }; };
+  const reviewed = await runVerification(graphInput(genuine), "retry-challenge", retryChallenge);
+  assert.equal(assessmentCalls, 2);
+  assert.equal(reviewed.challengeRetries, 1);
+  assert.equal(reviewed.outcome, "human_review");
+});
+
+test("review interrupt resumes with a structured decision and terminates without rejection", async () => {
+  const scripted = SYNTHETIC_PERSONAS.find((persona) => persona.label === "scripted");
+  assert.ok(scripted);
+  const graph = (await import("../lib/graph.ts")).createVerificationGraph(testAgents(integrityRecords(scripted)));
+  const config = { configurable: { thread_id: "review-resume" } };
+  const paused = await graph.invoke({ ...graphInput(scripted), verification: { status: "queued", phase: "intake", updatedAt: "2026-12-30T00:00:00.000Z" }, evidenceAttempts: 0, challengeRetries: 0, outcome: null, trace: [], missingSources: [], integrityRisk: "unknown", llmUnavailable: false, challengeCompleted: false }, config);
+  assert.equal(paused.__interrupt__.length, 1);
+  const resumed = await graph.invoke(new Command({ resume: "issue_with_limitations" }), config);
+  assert.equal(resumed.outcome, "issue_with_limitations");
+  assert.equal(resumed.trace.at(-1).actor, "human_reviewer");
+  assert.ok(!["reject", "rejected", "auto_reject"].includes(resumed.outcome));
 });

@@ -13,7 +13,7 @@ Phase 1 established typed contracts and synthetic fixtures. Phase 2 adds determi
 
 `server-only` protects server module boundaries at build time.
 
-Phase 3 adds **@langchain/langgraph** for the typed state graph, conditional edges, and review interrupts, and **@langchain/openai** for real OpenAI structured-output calls. The provider package is only used server-side; no API key is embedded. `VERITY_LLM_MODEL` optionally selects a model (default `gpt-4o-mini`).
+Phase 3 adds **@langchain/langgraph** for the typed state graph, conditional edges, and review interrupts. **@langchain/openai** connects to Groq's OpenAI-compatible API; **@langchain/google-genai** provides Gemini fallback. Both clients are server-only.
 
 ## Captain state schema
 
@@ -63,7 +63,7 @@ Text routing: `START → Evidence → (bounded collection / insufficient evidenc
 
 The challenge registry now contains the original task plus two bounded variants. Hidden cases remain in the server-only challenge module. None of the variants execute candidate code.
 
-Required environment: `OPENAI_API_KEY` for LLM calls and `VERITY_SIGNING_SECRET` for credential signing. Missing `OPENAI_API_KEY` returns an explicit unavailable result. Structured model output is validated and retried once; invalid output after retry remains unavailable rather than being fabricated.
+LLM configuration uses `GROQ_API_KEY`, `LLM_BASE_URL` (default `https://api.groq.com/openai/v1`), and `LLM_MODEL` (default `llama-3.3-70b-versatile`). Gemini fallback uses `GEMINI_API_KEY` and `GEMINI_MODEL` (default `gemini-2.0-flash`). Each configured provider gets at most two calls total (one retry). Gemini is attempted only after Groq fails, is unavailable/rate-limited, or returns invalid structured output after its retry. Both providers validate against the same caller-supplied Zod schema; returned value shape is provider-independent. If neither provider succeeds, the result is an explicit unavailable state. Agent trace events record the provider that answered; keys are never traced. `VERITY_SIGNING_SECRET` remains required for credential signing.
 
 Phase 3 limitations: synthetic inputs do not validate agent quality; model behavior and availability vary; memory checkpointer and process-local stores are prototype-only; the current graph/API boundary is not production authorization. Human review persistence, durable retries, challenge consumption, grant lookup, and revocation storage remain required for production.
 

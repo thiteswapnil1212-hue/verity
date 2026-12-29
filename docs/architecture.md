@@ -2,19 +2,20 @@
 
 ## Scope and dependencies
 
-Phase 1 establishes typed contracts and synthetic fixtures only. There is no UI, API implementation, database, LangGraph workflow, or LLM integration yet.
+Phase 1 established typed contracts and synthetic fixtures. Phase 2 adds deterministic metrics, integrity checks, a bounded challenge evaluator, and credential utilities. There is still no UI, API implementation, database, LangGraph workflow, or LLM integration.
 
 - **Next.js** provides the planned application and server route foundation.
 - **React** is the rendering runtime used by Next.js.
 - **React DOM** provides the web renderer used by Next.js.
 - **TypeScript** enforces strict compile-time contracts across application code.
 - **Zod** validates runtime inputs and outputs at trust boundaries.
+- **server-only** marks challenge and credential modules so Next.js rejects imports from client components. It does not replace server deployment/access controls.
 
-These are the only declared dependencies. LangGraph and model-provider packages are intentionally deferred until a later approved phase.
+LangGraph and model-provider packages remain deferred until a later approved phase. `server-only` is the only Phase 2 dependency addition and protects module boundaries at build time.
 
 ## Captain state schema
 
-`lib/contracts.ts` is the source of truth for runtime schemas and inferred TypeScript types. `VerificationState` records lifecycle status, current phase, and update time. The planned Captain state will compose the verification state with subject/skill references, evidence sources, deterministic parameter results, a separate confidence assessment, integrity risk, challenge state, trace events, and human-review disposition. This phase defines the shared output contracts but does not implement a Captain or state machine.
+`lib/contracts.ts` is the source of truth for runtime schemas and inferred TypeScript types. `VerificationState` records lifecycle status, current phase, and update time. The planned Captain state will compose the verification state with subject/skill references, evidence sources, deterministic parameter results, a separate confidence assessment, integrity risk, challenge state, trace events, and human-review disposition. Phase 2 implements deterministic library functions only, not a Captain or state machine.
 
 Skill evidence, evidence confidence, and integrity risk are separate fields and concepts. Parameter results describe measured skill evidence. Confidence describes support quality. Integrity describes risk indicators. None alone is a rejection decision.
 
@@ -24,11 +25,19 @@ The future orchestrator will validate intake, collect evidence, run deterministi
 
 ## Deterministic and LLM boundary
 
-Calculations, schema validation, evidence normalization, integrity signals, challenge rubric scoring, and credential signing must be deterministic and versioned. A future LLM may produce a bounded explanation from already computed facts, but it must not set scores, change risk, create evidence, sign credentials, or decide a person's outcome. The explanation is not itself evidence.
+Calculations, schema validation, evidence normalization, integrity signals, challenge rubric scoring, and credential signing are deterministic and versioned. `lib/metrics.ts` uses fixed formulas and carries evidence references and parameter-level confidence. Its aggregate skill score averages only depth, error/correction, ownership, and a supplied challenge score. Consistency and recency remain visible parameters but have `contributesToSkillEvidence: false`; they affect the separate confidence value only. With no live challenge, its placeholder score is excluded from the aggregate.
+
+The metrics are transparent proxies, not validated measurements of skill. Depth uses recorded difficulty and task count. Error/correction uses recorded errors and whether fix time was recorded. Ownership uses task-to-hour ratio and recorded repair activity. These fields cannot establish authorship or quality on their own. Thresholds and formulas need domain review before use with real people.
+
+Integrity rules in `lib/integrity.ts` flag repeated records, high hours with few tasks, witness mismatches, and explicit source edit metadata. The reason codes and supporting record references are auditable indicators only. A signal is suspicious evidence, not confirmed fraud; any signal requires human review, and no result auto-rejects.
+
+`lib/challenge.ts` evaluates a bounded declarative operation over private test cases; it never runs submitted code. The task, accepted submission schema, test set, and deterministic rubric are narrow and versioned. A cryptographically random token is stored by digest, expires, and is consumed once. Its in-memory store is process-local and does not provide durable or cross-instance replay protection.
+
+`lib/credential.ts` signs canonical credential fields with HMAC-SHA-256 using `VERITY_SIGNING_SECRET` (minimum 32 characters). The signing key is read only on the server and is not included in the credential. Verification checks shape, signature, issue time, expiry, and a caller-supplied active/revoked status. The status source and key rotation/revocation registry are not implemented. Identity claims are separate from pseudonymous credentials; identity disclosure requires a valid credential and a matching, unexpired, unrevoked grant returned by a server-side lookup. English and Hindi summaries describe both what the credential supports and what it does not establish.
 
 ## Security model
 
-Treat all submitted records as untrusted. Validate them server-side with Zod, authorize access by subject and purpose, minimize stored personal information, and keep signing keys and secrets server-side. Never send secrets or held-out evaluation cases to browser bundles. Credentials should contain a digest and a server-generated signature; signing and verification are not implemented here. Human review must be available for doubtful cases, and the system must not auto-reject.
+Treat all submitted records as untrusted. Validate them server-side with Zod, authorize access by subject and purpose, minimize stored personal information, and keep signing keys and secrets server-side. `server-only` protects the hidden challenge and signing modules from client-component imports. Never send secrets or held-out evaluation cases to browser bundles. HMAC signatures require safe environment configuration and operational key rotation; a missing/short secret fails signing and verification closed. Human review must be available for doubtful cases, and the system must not auto-reject.
 
 ## Persistence for a database-free MVP
 
@@ -36,7 +45,11 @@ The first local MVP can use in-memory or explicitly supplied fixture data for de
 
 ## Planned API contracts
 
-No endpoints are implemented yet. Future server-side contracts should use Zod schemas for intake, verification status, challenge submission/result, credential issuance, and credential verification. Responses should distinguish `skillEvidence`, `evidenceConfidence`, `integrity`, and `verification` state. Credential signing endpoints must never expose private keys. The exact endpoint shapes, authentication, and error envelopes remain for a later phase.
+No endpoints are implemented yet. Future server-side contracts should use Zod schemas for intake, verification status, challenge submission/result, credential issuance, and credential verification. Responses should distinguish `skillEvidence`, `evidenceConfidence`, `integrity`, and `verification` state. Credential signing endpoints must never expose private keys. Identity disclosure should be a separately authorized operation that checks the grant server-side. The exact endpoint shapes, authentication, and error envelopes remain for a later phase.
+
+## Phase 2 verification
+
+`npm run typecheck` checks strict TypeScript types. `npm test` uses Node's built-in test runner and TypeScript type stripping; no test framework dependency was added. Tests cover normal, scripted, padded, irregular, edited, and conflicting synthetic cases, challenge single-use/expiry, and credential integrity/disclosure behavior. They are checks of the implemented rules, not real-world accuracy evidence.
 
 ## Synthetic data generation and limitations
 

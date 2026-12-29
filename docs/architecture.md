@@ -35,6 +35,8 @@ Integrity rules in `lib/integrity.ts` flag repeated records, high hours with few
 
 `lib/credential.ts` signs canonical credential fields with HMAC-SHA-256 using `VERITY_SIGNING_SECRET` (minimum 32 characters). The signing key is read only on the server and is not included in the credential. Verification checks shape, signature, issue time, expiry, and a caller-supplied active/revoked status. The status source and key rotation/revocation registry are not implemented. Identity claims are separate from pseudonymous credentials; identity disclosure requires a valid credential and a matching, unexpired, unrevoked grant returned by a server-side lookup. English and Hindi summaries describe both what the credential supports and what it does not establish.
 
+In production, challenge attempt consumption, identity grant lookup, and credential revocation status need durable storage. The current process-local attempt store and caller-provided grant/status lookups are prototype-only.
+
 ## Security model
 
 Treat all submitted records as untrusted. Validate them server-side with Zod, authorize access by subject and purpose, minimize stored personal information, and keep signing keys and secrets server-side. `server-only` protects the hidden challenge and signing modules from client-component imports. Never send secrets or held-out evaluation cases to browser bundles. HMAC signatures require safe environment configuration and operational key rotation; a missing/short secret fails signing and verification closed. Human review must be available for doubtful cases, and the system must not auto-reject.

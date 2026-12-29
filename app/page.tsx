@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 
 type Json = Record<string, unknown>;
 const personas = [
@@ -14,6 +14,15 @@ const pct = (v: unknown) => typeof v === "number" ? `${Math.round(v * 100)}%` : 
 const text = (v: unknown) => typeof v === "string" ? v : v == null ? "—" : String(v);
 const arr = (v: unknown): Json[] => Array.isArray(v) ? v.filter((x): x is Json => !!x && typeof x === "object") : [];
 const obj = (v: unknown): Json => v && typeof v === "object" && !Array.isArray(v) ? v as Json : {};
+const icon = (path: string) => (
+  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>
+);
+const portalIcons: Record<string, string> = {
+  student: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+  employer: "M3 21h18 M5 21V7l7-4 7 4v14 M9 21v-6h6v6",
+  reviewer: "M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z M9 11.5l2 2 4-4.5",
+  metrics: "M4 20V10 M10 20V4 M16 20v-7 M22 20H2",
+};
 
 async function api(path: string, token: string, init: RequestInit = {}): Promise<Json> {
   const res = await fetch(path, { ...init, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...(init.headers ?? {}) } });
@@ -100,18 +109,27 @@ export default function Home() {
   const parameters = arr(skill.parameters), trace = arr(run?.trace), evidence = arr(run?.evidence);
   const maxTasks = Math.max(1, ...evidence.map((e) => Number(e.tasks) || 0));
 
-  return <>
-    <header className="topbar"><div className="topbar-in">
-      <div className="brand">VERITY <span>Proof over Profiles</span></div>
-      <div className="synthetic">Synthetic prototype data{status ? ` · LLM ${obj(status.llm).configured ? "configured" : "not configured"}` : ""}</div>
-    </div></header>
-    <main className="wrap">
-      <section className="hero"><h1>Your skills, supported by verifiable evidence.</h1>
-        <p>Verity turns work activity into a signed, privacy-first skill record. Uncertain cases go to a human reviewer. Nobody is auto-rejected.</p></section>
+  return <div className="shell">
+    <aside className="sidebar">
+      <div className="brand">
+        <div className="brand-mark">{icon("M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z M9 11.5l2 2 4-4.5")}</div>
+        <div><div className="brand-name">VERITY</div><div className="brand-tag">Proof over Profiles</div></div>
+      </div>
+      <div className="side-label">Portals</div>
       <nav className="tabs" aria-label="Portals">
         {[["student", "Student"], ["employer", "Employer"], ["reviewer", "Reviewer"], ["metrics", "Evaluation"]].map(([id, label]) =>
-          <button key={id} aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
+          <button key={id} aria-selected={tab === id} onClick={() => setTab(id)}>{icon(portalIcons[id])}{label}</button>)}
       </nav>
+      <div className="side-foot">
+        <span className="synthetic"><span className={`dot ${status && obj(status.llm).configured ? "on" : ""}`} />Synthetic prototype data{status ? ` · LLM ${obj(status.llm).configured ? "configured" : "not configured"}` : ""}</span>
+        <p className="side-note">Skill evidence, evidence confidence and integrity risk are always reported separately. Nobody is auto-rejected.</p>
+      </div>
+    </aside>
+    <div className="main">
+    <main className="wrap">
+      <section className="hero"><p className="eyebrow">Privacy-first skill verification</p>
+        <h1>Your skills, supported by verifiable evidence.</h1>
+        <p>Verity turns work activity into a signed, privacy-first skill record. Uncertain cases go to a human reviewer. Nobody is auto-rejected.</p></section>
       {error && <div className="notice bad" role="alert">{error}</div>}
       {notice && <div className="notice ok" role="status">{notice}</div>}
 
@@ -121,30 +139,33 @@ export default function Home() {
           <div className="personas">{personas.map(([id, label, desc]) =>
             <button key={id} className="persona" aria-pressed={persona === id} onClick={() => setPersona(id)}><b>{label}</b><span>{desc}</span></button>)}</div>
           {tokenField("student", "Student token")}
-          <button className="btn" disabled={!!busy} onClick={() => act("start", start)}>{busy === "start" ? "Running agents…" : "Run verification"}</button>
+          <button className="btn" disabled={!!busy} onClick={() => act("start", start)}>{busy === "start" ? <><span className="spinner" />Running agents…</> : "Run verification"}</button>
         </section>
         <div>
-          {!run && <div className="empty">No verification run yet. Select a persona and run verification to see real agent decisions.</div>}
+          {!run && <div className="empty"><b>No verification run yet</b>Select a persona and run verification to see real agent decisions, the evidence timeline and the signed proof card.</div>}
           {run && <>
             <section className="panel"><div className="row between"><h2>Verification result</h2><span className="mono">{text(run.verificationId)}</span></div>
-              <p className="sub">Outcome: <b>{text(run.outcome).replaceAll("_", " ")}</b> · Synthetic evidence</p>
+              <p className="sub">Outcome <span className="outcome">{text(run.outcome).replaceAll("_", " ")}</span> · Synthetic evidence</p>
               <div className="kpis">
                 <div className="kpi"><small>Skill evidence</small><strong>{pct(skill.aggregateScore)}</strong><span>Deterministic parameters</span></div>
-                <div className="kpi"><small>Evidence confidence</small><strong>{pct(confidence.score)}</strong><span>{text(confidence.band)} band</span></div>
-                <div className="kpi"><small>Integrity risk</small><strong style={{ textTransform: "capitalize" }}>{text(integrity.risk)}</strong><span>{arr(integrity.reasonCodes).length ? text(integrity.reasonCodes) : "No deterministic flag"}</span></div>
+                <div className="kpi blue"><small>Evidence confidence</small><strong>{pct(confidence.score)}</strong><span>{text(confidence.band)} band</span></div>
+                <div className={`kpi ${text(integrity.risk) === "low" ? "" : text(integrity.risk) === "high" ? "red" : "amber"}`}><small>Integrity risk</small><strong style={{ textTransform: "capitalize" }}>{text(integrity.risk)}</strong><span>{arr(integrity.reasonCodes).length ? text(integrity.reasonCodes) : "No deterministic flag"}</span></div>
               </div>
               <h3>Evidence timeline — tasks per day</h3>
-              <div className="timeline" role="img" aria-label={`${evidence.length} synthetic daily evidence records`}>
-                {evidence.map((e, i) => <i key={i} className={Number(e.tasks) > 0 ? "active" : ""} style={{ height: `${Math.max(4, (Number(e.tasks) / maxTasks) * 100)}%` }} title={`${text(e.date)}: ${text(e.tasks)} tasks`} />)}
+              <div className="chart">
+                <div className="timeline" role="img" aria-label={`${evidence.length} synthetic daily evidence records`}>
+                  {evidence.map((e, i) => <i key={i} className={Number(e.tasks) > 0 ? "active" : ""} style={{ height: `${Math.max(4, (Number(e.tasks) / maxTasks) * 100)}%`, animationDelay: `${i * 22}ms` }} title={`${text(e.date)}: ${text(e.tasks)} tasks`} />)}
+                </div>
+                <div className="chart-axis"><span>{text(evidence[0]?.date)}</span><span>{evidence.length} days of synthetic evidence</span><span>{text(evidence[evidence.length - 1]?.date)}</span></div>
               </div>
               <h3>Six skill parameters</h3>
-              <table><thead><tr><th>Parameter</th><th>Score</th><th>Confidence</th><th>Counts toward skill</th></tr></thead>
+              <table><thead><tr><th>Parameter</th><th>Score</th><th>Confidence</th><th>Role</th></tr></thead>
                 <tbody>{parameters.map((p) => <tr key={text(p.parameter)}><td style={{ textTransform: "capitalize" }}>{text(p.parameter).replaceAll("_", " ")}</td>
-                  <td><div className="bar"><i style={{ width: pct(p.score) }} /></div>{pct(p.score)}</td>
-                  <td>{pct(obj(p.confidence).score)}</td><td>{p.contributesToSkillEvidence ? "Yes" : "Confidence only"}</td></tr>)}</tbody></table>
+                  <td className="score-cell"><div className="bar"><i className={Number(p.score) >= 0.7 ? "" : Number(p.score) >= 0.45 ? "mid" : "low"} style={{ "--w": pct(p.score) } as CSSProperties} /></div>{pct(p.score)}</td>
+                  <td>{pct(obj(p.confidence).score)}</td><td>{p.contributesToSkillEvidence ? <span className="badge">Counts toward skill</span> : <span className="badge grey">Confidence only</span>}</td></tr>)}</tbody></table>
             </section>
             {challenge && <section className="panel" aria-labelledby="ch-h"><div className="row between"><h2 id="ch-h">Live challenge</h2>
-              <b aria-live="polite">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</b></div>
+              <span className={`timer ${seconds <= 30 ? "urgent" : ""}`} aria-live="polite"><span className="dot" />{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span></div>
               <p>{text(challenge.prompt)}</p>
               <p className="sub">Visible examples: {arr(challenge.visibleTests).map((t) => `${JSON.stringify(t.input)} → ${text(t.expected)}`).join(" · ")}</p>
               {text(challenge.operation) === "sum_values_above_threshold"
@@ -154,9 +175,11 @@ export default function Home() {
               <label htmlFor="explanation">Explain your approach</label>
               <textarea id="explanation" value={explanation} onChange={(e) => setExplanation(e.target.value)} placeholder="What happens with edge cases such as empty input?" />
               <p className="hint">Hidden tests run on the server. Your explanation goes to the Assessment Agent.</p>
-              <button className="btn" disabled={!!busy || seconds === 0} onClick={() => act("challenge", submitChallenge)}>{seconds === 0 ? "Time expired — run verification again" : busy === "challenge" ? "Scoring…" : "Submit challenge"}</button>
+              <button className="btn" disabled={!!busy || seconds === 0} onClick={() => act("challenge", submitChallenge)}>{seconds === 0 ? "Time expired — run verification again" : busy === "challenge" ? <><span className="spinner" />Scoring…</> : "Submit challenge"}</button>
             </section>}
-            {obj(run.credential).id && <section className="card"><h3>Signed proof card</h3>
+            {obj(run.credential).id && <section className="card">
+              <div className="seal" aria-hidden="true"><div><b>VERIFIED</b><br /><span>SIGNED RECORD</span></div></div>
+              <h3>Signed proof card</h3><p className="card-sub">Server-signed skill record. Identity stays hidden until you grant disclosure.</p>
               <dl className="dl"><dt>Credential ID</dt><dd className="mono">{text(obj(run.credential).id)}</dd>
                 <dt>Identity</dt><dd>Hidden from employers until you grant disclosure</dd>
                 <dt>Signature</dt><dd className="mono">{text(obj(run.credential).signature).slice(0, 32)}…</dd></dl>
@@ -165,7 +188,7 @@ export default function Home() {
               {tokenField("verifier", "Verifier token (for reveal check)")}
             </section>}
             <section className="panel"><h2>Agent trace</h2><p className="sub">Actual Captain and agent events from this run, in order.</p>
-              <ol className="trace">{trace.map((t) => <li key={text(t.id)}><time>{new Date(text(t.occurredAt)).toLocaleTimeString()}</time>
+              <ol className="trace">{trace.map((t, i) => <li key={text(t.id)} style={{ animationDelay: `${i * 90}ms` }}><time>{new Date(text(t.occurredAt)).toLocaleTimeString()}</time>
                 <div><b>{text(t.actor).replaceAll("_", " ")}</b> — {text(t.event).replaceAll("_", " ")}
                   <p>{Object.entries(obj(t.details)).map(([k, v]) => `${k}: ${text(v)}`).join(" · ")}</p></div></li>)}</ol>
             </section>
@@ -191,8 +214,8 @@ export default function Home() {
             <dt>Fields disclosed</dt><dd className="mono">{Array.isArray(verify.fieldsDisclosed) ? verify.fieldsDisclosed.join(", ") : "—"}</dd>
           </dl>
           <h3>Summary</h3><p>{text(obj(obj(verify.summaries).en).summary)}</p><p>{text(obj(obj(verify.summaries).hi).summary)}</p>
-          <h3>What this proves</h3><ul>{(Array.isArray(obj(obj(verify.summaries).en).proves) ? obj(obj(verify.summaries).en).proves as string[] : []).map((x) => <li key={x}>{x}</li>)}</ul>
-          <h3>What this does not prove</h3><ul>{(Array.isArray(obj(obj(verify.summaries).en).doesNotProve) ? obj(obj(verify.summaries).en).doesNotProve as string[] : []).map((x) => <li key={x}>{x}</li>)}</ul>
+          <h3>What this proves</h3><ul className="proves">{(Array.isArray(obj(obj(verify.summaries).en).proves) ? obj(obj(verify.summaries).en).proves as string[] : []).map((x) => <li key={x}>{x}</li>)}</ul>
+          <h3>What this does not prove</h3><ul className="proves">{(Array.isArray(obj(obj(verify.summaries).en).doesNotProve) ? obj(obj(verify.summaries).en).doesNotProve as string[] : []).map((x) => <li key={x}>{x}</li>)}</ul>
         </div>}
       </section>}
 
@@ -226,17 +249,18 @@ export default function Home() {
           if (!tokens.reviewer) throw new Error("Enter the reviewer demo token first.");
           setMetrics(await api("/api/metrics", tokens.reviewer));
         })}>Load evaluation</button>
-        {metrics && <div className="kpis" style={{ marginTop: 20 }}>
+        {metrics && <div className="kpis wide" style={{ marginTop: 20 }}>
           <div className="kpi"><small>Cases</small><strong>{text(metrics.cases)}</strong><span>Held-out synthetic</span></div>
           <div className="kpi"><small>Precision</small><strong>{pct(metrics.precision)}</strong><span>Flagged cases correct</span></div>
-          <div className="kpi"><small>Recall</small><strong>{pct(metrics.recall)}</strong><span>Manipulated cases caught</span></div>
-          <div className="kpi"><small>False positives</small><strong>{pct(metrics.falsePositiveRate)}</strong><span>Genuine cases flagged</span></div>
-          <div className="kpi"><small>False negatives</small><strong>{pct(metrics.falseNegativeRate)}</strong><span>Manipulated cases missed</span></div>
-          <div className="kpi"><small>Blind fields</small><strong>{Array.isArray(metrics.fieldsDisclosedInBlindVerify) ? metrics.fieldsDisclosedInBlindVerify.length : "—"}</strong><span>Identity not included</span></div>
+          <div className="kpi blue"><small>Recall</small><strong>{pct(metrics.recall)}</strong><span>Manipulated cases caught</span></div>
+          <div className="kpi amber"><small>False positives</small><strong>{pct(metrics.falsePositiveRate)}</strong><span>Genuine cases flagged</span></div>
+          <div className="kpi red"><small>False negatives</small><strong>{pct(metrics.falseNegativeRate)}</strong><span>Manipulated cases missed</span></div>
+          <div className="kpi blue"><small>Blind fields</small><strong>{Array.isArray(metrics.fieldsDisclosedInBlindVerify) ? metrics.fieldsDisclosedInBlindVerify.length : "—"}</strong><span>Identity not included</span></div>
         </div>}
         {metrics && <p className="hint" style={{ marginTop: 14 }}>{text(obj(metrics.verificationTime).note)}</p>}
       </section>}
     </main>
     <footer className="footer">Verity · Proof over Profiles</footer>
-  </>;
+    </div>
+  </div>;
 }

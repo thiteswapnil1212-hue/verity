@@ -12,18 +12,40 @@ type ValidatedResult<T> = { status: "available"; value: T } | LlmUnavailable;
 
 const runtime = globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } };
 
+export const LLM_TIMEOUT_MS = 15_000;
+
+async function invokeWithTimeout(invoke: StructuredInvoker, correction: string, timeoutMs: number): Promise<unknown> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      invoke(correction),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error("llm_timeout")), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 export async function invokeValidated<T>(
   schema: z.ZodType<T>,
   invoke: StructuredInvoker,
+  timeoutMs: number = LLM_TIMEOUT_MS,
 ): Promise<ValidatedResult<T>> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const raw = await invoke(attempt === 0
+      const raw = await invokeWithTimeout(invoke, attempt === 0
         ? "Return only the requested structured output."
-        : "Your previous output failed schema validation. Return corrected JSON matching the requested schema; do not invent facts.");
+        : "Your previous output failed schema validation. Return corrected JSON matching the requested schema; do not invent facts.", timeoutMs);
       const parsed = schema.safeParse(raw);
       if (parsed.success) return { status: "available", value: parsed.data };
-    } catch {
+    } catch (error) {
+      // Timeout is terminal for this provider: retrying a hung call only
+      // doubles demo latency. Fallback provider still gets its chance.
+      if (error instanceof Error && error.message === "llm_timeout") {
+        return LlmUnavailableSchema.parse({ status: "unavailable", reason: "timeout", retryCount: attempt, providersAttempted: [] });
+      }
       if (attempt === 1) {
         return LlmUnavailableSchema.parse({ status: "unavailable", reason: "provider_error", retryCount: 1, providersAttempted: [] });
       }
@@ -40,12 +62,14 @@ export async function runStructured<T>(schema: z.ZodType<T>, prompt: string): Pr
       apiKey: env.GROQ_API_KEY,
       model: env.LLM_MODEL ?? "llama-3.3-70b-versatile",
       temperature: 0,
+      timeout: LLM_TIMEOUT_MS,
+      maxRetries: 0,
       configuration: { baseURL: env.LLM_BASE_URL ?? "https://api.groq.com/openai/v1" },
     }).withStructuredOutput(schema, { method: "json_schema" });
     providers.push({ provider: "groq", invoke: (correction) => model.invoke(`${prompt}\n${correction}`) });
   }
   if (env?.GEMINI_API_KEY) {
-    const model = new ChatGoogleGenerativeAI({ apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL ?? "gemini-2.0-flash", temperature: 0 })
+    const model = new ChatGoogleGenerativeAI({ apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL ?? "gemini-2.0-flash", temperature: 0, maxRetries: 0 })
       .withStructuredOutput(schema);
     providers.push({ provider: "gemini", invoke: (correction) => model.invoke(`${prompt}\n${correction}`) });
   }
@@ -54,7 +78,7 @@ export async function runStructured<T>(schema: z.ZodType<T>, prompt: string): Pr
 
 export async function runWithFallback<T>(schema: z.ZodType<T>, providers: readonly ProviderAdapter[]): Promise<LlmResult<T>> {
   const attempted: Array<"groq" | "gemini"> = [];
-  let lastReason: "invalid_output" | "provider_error" = "provider_error";
+  let lastReason: "invalid_output" | "provider_error" | "timeout" = "provider_error";
   let retryCount = 0;
   for (const provider of providers.slice(0, 2)) {
     attempted.push(provider.provider);

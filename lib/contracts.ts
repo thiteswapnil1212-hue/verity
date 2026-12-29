@@ -133,7 +133,7 @@ export type TraceEvent = z.infer<typeof TraceEventSchema>;
 
 export const LlmUnavailableSchema = z.object({
   status: z.literal("unavailable"),
-  reason: z.enum(["missing_api_key", "invalid_output", "provider_error"]),
+  reason: z.enum(["missing_api_key", "invalid_output", "provider_error", "timeout"]),
   retryCount: z.number().int().min(0).max(1),
   providersAttempted: z.array(z.enum(["groq", "gemini"])),
 });

@@ -30,6 +30,8 @@ function integrityRecords(persona) {
     errors: record.errors,
     fixTimeMinutes: record.fixTimeMinutes,
     witnessStatus: record.witnessRecord.status,
+    edited: record.edited,
+    revisionCount: record.revisionCount,
   }));
 }
 
@@ -263,7 +265,12 @@ test("evidence and challenge retry limits terminate further attempts", async () 
   let assessmentCalls = 0;
   const retryChallenge = testAgents(integrityRecords(genuine));
   retryChallenge.assessment = async () => { assessmentCalls += 1; return { status: "available", provider: "groq", value: { recommendation: "retry_different_task", reasonCodes: ["retry"], evidenceReferences: ["challenge"], rationale: "retry once", challengeDifficulty: "standard", explanationScore: 0.5 } }; };
-  const reviewed = await runVerification(graphInput(genuine), "retry-challenge", retryChallenge);
+  const retryGraph = (await import("../lib/graph.ts")).createVerificationGraph(retryChallenge);
+  const retryConfig = { configurable: { thread_id: "retry-challenge" } };
+  const pausedRetry = await retryGraph.invoke({ ...graphInput(genuine), verification: { status: "queued", phase: "intake", updatedAt: "2026-12-30T00:00:00.000Z" }, evidenceAttempts: 0, challengeRetries: 0, outcome: null, trace: [], missingSources: [], integrityRisk: "unknown", integrityRequiresReview: false, llmUnavailable: false, challengeCompleted: false }, retryConfig);
+  assert.equal(pausedRetry.__interrupt__[0].value.kind, "challenge_required");
+  assert.equal(pausedRetry.outcome, null);
+  const reviewed = await retryGraph.invoke(new Command({ resume: { score: 0.9, explanation: "lower upper inclusive empty" } }), retryConfig);
   assert.equal(assessmentCalls, 2);
   assert.equal(reviewed.challengeRetries, 1);
   assert.equal(reviewed.outcome, "human_review");
@@ -274,10 +281,35 @@ test("review interrupt resumes with a structured decision and terminates without
   assert.ok(scripted);
   const graph = (await import("../lib/graph.ts")).createVerificationGraph(testAgents(integrityRecords(scripted)));
   const config = { configurable: { thread_id: "review-resume" } };
-  const paused = await graph.invoke({ ...graphInput(scripted), verification: { status: "queued", phase: "intake", updatedAt: "2026-12-30T00:00:00.000Z" }, evidenceAttempts: 0, challengeRetries: 0, outcome: null, trace: [], missingSources: [], integrityRisk: "unknown", llmUnavailable: false, challengeCompleted: false }, config);
+  const paused = await graph.invoke({ ...graphInput(scripted), verification: { status: "queued", phase: "intake", updatedAt: "2026-12-30T00:00:00.000Z" }, evidenceAttempts: 0, challengeRetries: 0, outcome: null, trace: [], missingSources: [], integrityRisk: "unknown", integrityRequiresReview: false, llmUnavailable: false, challengeCompleted: false }, config);
   assert.equal(paused.__interrupt__.length, 1);
   const resumed = await graph.invoke(new Command({ resume: "issue_with_limitations" }), config);
   assert.equal(resumed.outcome, "issue_with_limitations");
   assert.equal(resumed.trace.at(-1).actor, "human_reviewer");
   assert.ok(!["reject", "rejected", "auto_reject"].includes(resumed.outcome));
+});
+
+test("edited persona carries edit metadata and is flagged deterministically", () => {
+  const edited = SYNTHETIC_PERSONAS.find((persona) => persona.label === "edited");
+  assert.ok(edited);
+  assert.ok(edited.records.some((record) => record.edited === true && record.revisionCount > 1));
+  const result = assessIntegrity({ records: integrityRecords(edited) });
+  assert.ok(result.reasonCodes.includes("record_edit_metadata"));
+  assert.equal(result.requiresHumanReview, true);
+});
+
+test("deterministic integrity review overrides an LLM clear recommendation", async () => {
+  const scripted = SYNTHETIC_PERSONAS.find((persona) => persona.label === "scripted");
+  assert.ok(scripted);
+  const agents = testAgents(integrityRecords(scripted));
+  agents.integrity = async () => ({ status: "available", provider: "groq", value: { recommendation: "clear", reasonCodes: [], evidenceReferences: [], rationale: "looks fine", integrity: { risk: "low", indicators: [], reasonCodes: [], evidenceReferences: [], requiresHumanReview: false } } });
+  const run = await runVerification(graphInput(scripted), "deterministic-override", agents);
+  assert.equal(run.outcome, "human_review");
+  assert.equal(run.integrityRequiresReview, true);
+});
+
+test("LLM timeout returns honest unavailable instead of hanging", async () => {
+  const result = await invokeValidated(EvidenceAgentOutputSchema, () => new Promise(() => {}), 20);
+  assert.equal(result.status, "unavailable");
+  assert.equal(result.reason, "timeout");
 });

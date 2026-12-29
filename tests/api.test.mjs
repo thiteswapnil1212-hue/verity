@@ -31,7 +31,7 @@ test("student cannot call reviewer endpoints", async () => {
 });
 
 test("challenge attempts are single-use and replay is rejected", async () => {
-  apiState.verifications.set("api-replay", { id: "api-replay", subject: "student-demo", persona: "synthetic", outcome: "issue", trace: [], reasons: [], evidenceReferences: [] });
+  apiState.verifications.set("api-replay", { id: "api-replay", subject: "student-demo", persona: "synthetic", displayName: "Synthetic replay persona", outcome: "issue", trace: [], reasons: [], evidenceReferences: [] });
   const started = await startChallenge(request("/api/challenge/start", "POST", { challengeId: "bounded-positive-sum-v1", verificationId: "api-replay" }, process.env.VERITY_STUDENT_TOKEN));
   const attempt = await started.json();
   const body = { token: attempt.token, verificationId: "api-replay", submission: { operation: "sum_values_above_threshold", threshold: 0, explanation: "positive zero empty negative" } };
@@ -44,7 +44,7 @@ test("blind credential verify omits identity; valid grant enables identity discl
   assert.ok(credential);
   const blind = await verifyCredential(new Request(`http://localhost/api/credential/verify?credentialId=${credential.id}`, { headers: auth(process.env.VERITY_VERIFIER_TOKEN) }));
   assert.equal("identity" in await blind.json(), false);
-  const grant = await createGrant(request("/api/disclosure/grant", "POST", { verifierId: "viewer-1", expiresAt: "2030-01-01T00:00:00.000Z" }, process.env.VERITY_STUDENT_TOKEN));
+  const grant = await createGrant(request("/api/disclosure/grant", "POST", { credentialId: credential.id, verifierId: "viewer-1", expiresAt: "2030-01-01T00:00:00.000Z" }, process.env.VERITY_STUDENT_TOKEN));
   assert.equal(grant.status, 200);
   const disclosed = await verifyCredential(new Request(`http://localhost/api/credential/verify?credentialId=${credential.id}&discloseIdentity=true&verifierId=viewer-1`, { headers: auth(process.env.VERITY_VERIFIER_TOKEN) }));
   assert.equal((await disclosed.json()).identity.displayName, "Synthetic Genuine Persona");
@@ -66,6 +66,9 @@ test("metrics are explicitly synthetic and reviewer protected", async () => {
   const data = await response.json();
   assert.equal(data.synthetic, true);
   assert.equal(data.cases, 60);
+  assert.equal(data.recall, 1);
+  assert.equal(data.verificationTime.measured, false);
+  assert.ok(data.fieldsDisclosedInBlindVerify.includes("skill"));
 });
 
 test("status and trace endpoints respond without exposing key material", async () => {
@@ -101,4 +104,36 @@ test("scripted API persona reaches human review without challenge issuance", asy
   const result = await response.json();
   assert.equal(result.outcome, "human_review");
   assert.equal(result.challenge, undefined);
+});
+
+test("challenge retry returns a new attempt and issues no credential", async () => {
+  setVerificationRunnerForTest(async (_input, id) => ({ outcome: null, trace: [], evidenceConfidence: 0.9, integrityRisk: "low", __interrupt__: [{ value: { kind: "challenge_required", verificationId: id } }] }));
+  let resumeCalls = 0;
+  setVerificationResumerForTest(async () => {
+    resumeCalls += 1;
+    if (resumeCalls === 1) return { outcome: null, trace: [], evidenceConfidence: 0.9, integrityRisk: "low", __interrupt__: [{ value: { kind: "challenge_required" } }] };
+    return { outcome: "issue", trace: [], evidenceConfidence: 0.9, integrityRisk: "low" };
+  });
+  const started = await startVerification(request("/api/verification/start", "POST", { personaId: "persona-genuine" }, process.env.VERITY_STUDENT_TOKEN));
+  const startBody = await started.json();
+  const first = await submitChallenge(request("/api/challenge/submit", "POST", { token: startBody.challenge.token, verificationId: startBody.verificationId, submission: { operation: "sum_values_above_threshold", threshold: 0, explanation: "positive zero empty negative" } }, process.env.VERITY_STUDENT_TOKEN));
+  const firstBody = await first.json();
+  assert.equal(firstBody.finalDecision, "challenge_required");
+  assert.equal(firstBody.credential, undefined);
+  assert.ok(firstBody.challenge.token);
+  assert.notEqual(firstBody.challenge.challengeId, startBody.challenge.challengeId);
+  const second = await submitChallenge(request("/api/challenge/submit", "POST", { token: firstBody.challenge.token, verificationId: startBody.verificationId, submission: { operation: firstBody.challenge.operation, lower: 0, upper: 5, explanation: "lower upper inclusive empty clamp" } }, process.env.VERITY_STUDENT_TOKEN));
+  const secondBody = await second.json();
+  assert.equal(secondBody.finalDecision, "issue");
+  assert.ok(secondBody.credential.id);
+  // Issued credential identity can be disclosed by its owner.
+  const grant = await createGrant(request("/api/disclosure/grant", "POST", { credentialId: secondBody.credential.id, verifierId: "viewer-2", expiresAt: "2030-01-01T00:00:00.000Z" }, process.env.VERITY_STUDENT_TOKEN));
+  assert.equal(grant.status, 200);
+  const disclosed = await verifyCredential(new Request(`http://localhost/api/credential/verify?credentialId=${secondBody.credential.id}&discloseIdentity=true&verifierId=viewer-2`, { headers: auth(process.env.VERITY_VERIFIER_TOKEN) }));
+  const disclosedBody = await disclosed.json();
+  assert.equal(disclosedBody.synthetic, true);
+  assert.ok(disclosedBody.summaries.en.proves.length > 0);
+  assert.ok(disclosedBody.summaries.hi.doesNotProve.length > 0);
+  assert.ok(disclosedBody.fieldsDisclosed.includes("identity.displayName"));
+  assert.ok(disclosedBody.identity.displayName.includes("genuine"));
 });

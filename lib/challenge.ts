@@ -9,6 +9,10 @@ type HiddenCase = { values: readonly number[]; expected: number; edge: boolean }
 type TaskVariant = {
   id: string;
   rubricVersion: string;
+  operation: ChallengeSubmission["operation"];
+  prompt: string;
+  visibleExamples: readonly { input: number[]; expected: number }[];
+  explanationConcepts: readonly string[];
   submissionSchema: z.ZodType<ChallengeSubmission>;
   hiddenCases: readonly HiddenCase[];
   run: (testCase: HiddenCase, submission: ChallengeSubmission) => number;
@@ -30,6 +34,10 @@ const TASK_VARIANTS: ReadonlyMap<string, TaskVariant> = new Map([
   ["bounded-positive-sum-v1", {
     id: "bounded-positive-sum-v1",
     rubricVersion: "bounded-positive-sum-rubric-v1",
+    operation: "sum_values_above_threshold",
+    prompt: "Submit operation sum_values_above_threshold with threshold 0: sum only values above zero. Explain positive, zero, empty and negative handling.",
+    visibleExamples: [{ input: [2, 4, 1], expected: 7 }, { input: [-3, 5], expected: 5 }],
+    explanationConcepts: ["positive", "zero", "empty", "negative"],
     submissionSchema: SubmissionSchema,
     hiddenCases: [
       { values: [2, 4, 1], expected: 7, edge: false },
@@ -47,15 +55,23 @@ const TASK_VARIANTS: ReadonlyMap<string, TaskVariant> = new Map([
   }],
   ["bounded-range-count-v1", {
     id: "bounded-range-count-v1", rubricVersion: "bounded-range-count-rubric-v1", submissionSchema: SubmissionSchema,
+    operation: "count_values_in_range",
+    prompt: "Submit operation count_values_in_range with lower 0 and upper 5: count values inside the inclusive range. Explain lower, upper, inclusive and empty handling.",
+    visibleExamples: [{ input: [1, 4, 9], expected: 2 }, { input: [0, 5, 6], expected: 2 }],
+    explanationConcepts: ["lower", "upper", "inclusive", "empty"],
     hiddenCases: [
       { values: [1, 4, 9], expected: 2, edge: false },
       { values: [], expected: 0, edge: true },
-      { values: [-2, 0, 2], expected: 1, edge: true },
+      { values: [-2, 0, 2], expected: 2, edge: true },
     ],
     run: (testCase, submission) => testCase.values.filter((value) => value >= (submission.lower ?? 0) && value <= (submission.upper ?? 0)).length,
   }],
   ["clamped-sum-v1", {
     id: "clamped-sum-v1", rubricVersion: "clamped-sum-rubric-v1", submissionSchema: SubmissionSchema,
+    operation: "sum_clamped_values",
+    prompt: "Submit operation sum_clamped_values with lower 0 and upper 5: clamp each value into the range, then sum. Explain clamp, lower, upper and empty handling.",
+    visibleExamples: [{ input: [-4, 3, 9], expected: 8 }, { input: [2, 2], expected: 4 }],
+    explanationConcepts: ["clamp", "lower", "upper", "empty"],
     hiddenCases: [
       { values: [-4, 3, 9], expected: 8, edge: false },
       { values: [], expected: 0, edge: true },
@@ -66,10 +82,13 @@ const TASK_VARIANTS: ReadonlyMap<string, TaskVariant> = new Map([
 ]);
 
 export const CHALLENGE_ID = "bounded-positive-sum-v1";
-export function visibleChallenge(challengeId: string): { id: string; prompt: string; visibleExamples: readonly { input: number[]; expected: number }[] } | undefined {
-  if (!TASK_VARIANTS.has(challengeId)) return undefined;
-  return { id: challengeId, prompt: "Submit the bounded operation and explain handling of edge cases.", visibleExamples: [{ input: [2, 4, 1], expected: 7 }] };
+export function visibleChallenge(challengeId: string): { id: string; prompt: string; operation: ChallengeSubmission["operation"]; visibleExamples: readonly { input: number[]; expected: number }[] } | undefined {
+  const variant = TASK_VARIANTS.get(challengeId);
+  if (!variant) return undefined;
+  return { id: variant.id, prompt: variant.prompt, operation: variant.operation, visibleExamples: variant.visibleExamples };
 }
+
+export const CHALLENGE_VARIANT_IDS = [...TASK_VARIANTS.keys()] as readonly string[];
 
 type StoredAttempt = z.infer<typeof ChallengeAttemptTokenSchema>;
 
@@ -121,9 +140,8 @@ export type ChallengeScoreBreakdown = {
   explanationRubric: number;
 };
 
-function scoreExplanation(explanation: string): number {
+function scoreExplanation(explanation: string, concepts: readonly string[]): number {
   const normalized = explanation.toLocaleLowerCase("en-US");
-  const concepts = ["positive", "zero", "empty", "negative"];
   return concepts.filter((concept) => normalized.includes(concept)).length / concepts.length;
 }
 
@@ -132,7 +150,7 @@ export async function evaluateChallengeAttempt(
   token: string,
   submission: unknown,
   now: Date,
-): Promise<{ result: ChallengeResult; breakdown: ChallengeScoreBreakdown }> {
+): Promise<{ result: ChallengeResult; breakdown: ChallengeScoreBreakdown; explanation: string }> {
   if (!Number.isFinite(now.getTime())) throw new Error("The evaluation time is invalid.");
   const tokenDigest = await digestToken(token);
   const attempt = store.attempts.get(tokenDigest);
@@ -141,7 +159,7 @@ export async function evaluateChallengeAttempt(
   const variant = TASK_VARIANTS.get(attempt.challengeId);
   if (variant === undefined) throw new Error("The challenge variant is unavailable.");
   const parsed = variant.submissionSchema.safeParse(submission);
-  if (!parsed.success) throw new Error("The bounded challenge submission is invalid.");
+  if (!parsed.success || parsed.data.operation !== variant.operation) throw new Error("The bounded challenge submission is invalid.");
 
   // Consume before scoring so retries cannot replay a token after an error.
   store.attempts.set(tokenDigest, ChallengeAttemptTokenSchema.parse({ ...attempt, consumedAt: now.toISOString() }));
@@ -156,7 +174,7 @@ export async function evaluateChallengeAttempt(
   const breakdown: ChallengeScoreBreakdown = {
     correctness: correctCount / variant.hiddenCases.length,
     edgeCases: edgeCorrect / edgeCases.length,
-    explanationRubric: scoreExplanation(parsed.data.explanation),
+    explanationRubric: scoreExplanation(parsed.data.explanation, variant.explanationConcepts),
   };
   const score = breakdown.correctness * 0.65 + breakdown.edgeCases * 0.2 + breakdown.explanationRubric * 0.15;
 
@@ -168,5 +186,6 @@ export async function evaluateChallengeAttempt(
       rubricVersion: variant.rubricVersion,
     },
     breakdown,
+    explanation: parsed.data.explanation,
   };
 }

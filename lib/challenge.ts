@@ -15,8 +15,10 @@ type TaskVariant = {
 };
 
 const SubmissionSchema = z.object({
-  operation: z.literal("sum_values_above_threshold"),
-  threshold: z.number().finite().min(-1_000_000).max(1_000_000),
+  operation: z.enum(["sum_values_above_threshold", "count_values_in_range", "sum_clamped_values"]),
+  threshold: z.number().finite().min(-1_000_000).max(1_000_000).optional(),
+  lower: z.number().finite().min(-1_000_000).max(1_000_000).optional(),
+  upper: z.number().finite().min(-1_000_000).max(1_000_000).optional(),
   explanation: z.string().trim().min(1).max(2_000),
 });
 export type ChallengeSubmission = z.infer<typeof SubmissionSchema>;
@@ -39,9 +41,27 @@ const TASK_VARIANTS: ReadonlyMap<string, TaskVariant> = new Map([
       { values: [Number.MAX_SAFE_INTEGER, 0], expected: Number.MAX_SAFE_INTEGER, edge: true },
     ],
     run: (testCase, submission) => testCase.values.reduce(
-      (sum, value) => value > submission.threshold ? sum + value : sum,
+      (sum, value) => value > (submission.threshold ?? 0) ? sum + value : sum,
       0,
     ),
+  }],
+  ["bounded-range-count-v1", {
+    id: "bounded-range-count-v1", rubricVersion: "bounded-range-count-rubric-v1", submissionSchema: SubmissionSchema,
+    hiddenCases: [
+      { values: [1, 4, 9], expected: 2, edge: false },
+      { values: [], expected: 0, edge: true },
+      { values: [-2, 0, 2], expected: 1, edge: true },
+    ],
+    run: (testCase, submission) => testCase.values.filter((value) => value >= (submission.lower ?? 0) && value <= (submission.upper ?? 0)).length,
+  }],
+  ["clamped-sum-v1", {
+    id: "clamped-sum-v1", rubricVersion: "clamped-sum-rubric-v1", submissionSchema: SubmissionSchema,
+    hiddenCases: [
+      { values: [-4, 3, 9], expected: 8, edge: false },
+      { values: [], expected: 0, edge: true },
+      { values: [2, 2], expected: 4, edge: true },
+    ],
+    run: (testCase, submission) => testCase.values.reduce((sum, value) => sum + Math.min(submission.upper ?? 0, Math.max(submission.lower ?? 0, value)), 0),
   }],
 ]);
 

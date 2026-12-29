@@ -17,21 +17,6 @@ export const EvidenceSourceSchema = z.object({
 });
 export type EvidenceSource = z.infer<typeof EvidenceSourceSchema>;
 
-export const ParameterResultSchema = z.object({
-  parameter: z.string().min(1),
-  value: z.number().finite(),
-  unit: z.string().min(1),
-  sourceIds: z.array(z.string().min(1)),
-  calculationVersion: z.string().min(1),
-});
-export type ParameterResult = z.infer<typeof ParameterResultSchema>;
-
-export const SkillEvidenceSchema = z.object({
-  skillId: z.string().min(1),
-  parameters: z.array(ParameterResultSchema),
-});
-export type SkillEvidence = z.infer<typeof SkillEvidenceSchema>;
-
 export const EvidenceConfidenceSchema = z.object({
   score: z.number().min(0).max(1),
   band: z.enum(["low", "moderate", "high"]),
@@ -39,9 +24,40 @@ export const EvidenceConfidenceSchema = z.object({
 });
 export type EvidenceConfidence = z.infer<typeof EvidenceConfidenceSchema>;
 
+export const ParameterResultSchema = z.object({
+  parameter: z.enum([
+    "consistency",
+    "depth_of_work",
+    "error_and_correction",
+    "ownership",
+    "live_challenge",
+    "recency",
+  ]),
+  score: z.number().min(0).max(1),
+  evidenceReferences: z.array(z.string().min(1)),
+  confidence: EvidenceConfidenceSchema,
+  contributesToSkillEvidence: z.boolean(),
+  calculationVersion: z.string().min(1),
+});
+export type ParameterResult = z.infer<typeof ParameterResultSchema>;
+
+export const SkillEvidenceSchema = z.object({
+  skillId: z.string().min(1),
+  parameters: z.array(ParameterResultSchema),
+  aggregateScore: z.number().min(0).max(1).nullable(),
+});
+export type SkillEvidence = z.infer<typeof SkillEvidenceSchema>;
+
 export const IntegrityResultSchema = z.object({
   risk: z.enum(["low", "moderate", "high", "unknown"]),
   indicators: z.array(z.string()),
+  reasonCodes: z.array(z.enum([
+    "activity_pattern_compression",
+    "hours_without_corresponding_work",
+    "cross_source_mismatch",
+    "record_edit_metadata",
+  ])),
+  evidenceReferences: z.array(z.string().min(1)),
   requiresHumanReview: z.boolean(),
 });
 export type IntegrityResult = z.infer<typeof IntegrityResultSchema>;
@@ -56,14 +72,45 @@ export type ChallengeResult = z.infer<typeof ChallengeResultSchema>;
 
 export const CredentialSchema = z.object({
   id: z.string().min(1),
-  subjectId: z.string().min(1),
-  skillId: z.string().min(1),
+  issuer: z.string().min(1),
+  pseudonymousSubject: z.string().min(1),
+  skill: z.string().min(1),
+  evidencePeriod: z.object({
+    start: z.string().date(),
+    end: z.string().date(),
+  }),
+  confidence: EvidenceConfidenceSchema,
+  integrityStatus: IntegrityResultSchema.shape.risk,
   issuedAt: z.string().datetime(),
   expiresAt: z.string().datetime().nullable(),
-  evidenceDigest: z.string().min(1),
+  version: z.string().min(1),
   signature: z.string().min(1),
 });
 export type Credential = z.infer<typeof CredentialSchema>;
+
+export const ChallengeAttemptTokenSchema = z.object({
+  tokenDigest: z.string().min(1),
+  challengeId: z.string().min(1),
+  pseudonymousSubject: z.string().min(1),
+  issuedAt: z.string().datetime(),
+  expiresAt: z.string().datetime(),
+  consumedAt: z.string().datetime().nullable(),
+});
+export type ChallengeAttemptToken = z.infer<typeof ChallengeAttemptTokenSchema>;
+
+export const IdentityClaimSchema = z.object({
+  pseudonymousSubject: z.string().min(1),
+  displayName: z.string().min(1),
+});
+export type IdentityClaim = z.infer<typeof IdentityClaimSchema>;
+
+export const IdentityDisclosureGrantSchema = z.object({
+  pseudonymousSubject: z.string().min(1),
+  verifierId: z.string().min(1),
+  expiresAt: z.string().datetime(),
+  revokedAt: z.string().datetime().nullable(),
+});
+export type IdentityDisclosureGrant = z.infer<typeof IdentityDisclosureGrantSchema>;
 
 export const AgentOutputSchema = z.object({
   verification: VerificationStateSchema,

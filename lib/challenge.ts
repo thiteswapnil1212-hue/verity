@@ -3,21 +3,16 @@ import "server-only";
 import { z } from "zod";
 import { ChallengeAttemptTokenSchema, type ChallengeResult } from "./contracts.ts";
 
-export const CHALLENGE_ID = "bounded-positive-sum-v1";
-const RUBRIC_VERSION = "bounded-positive-sum-rubric-v1";
 const MAX_ATTEMPT_MS = 30 * 60 * 1000;
 
-// Server-only hidden cases. The module is guarded by `server-only` and does
-// not export the cases or an accessor that reveals them.
-const HIDDEN_CASES: readonly { values: readonly number[]; expected: number; edge: boolean }[] = [
-  { values: [2, 4, 1], expected: 7, edge: false },
-  { values: [-3, 5, -1], expected: 5, edge: false },
-  { values: [], expected: 0, edge: true },
-  { values: [-8, -2], expected: 0, edge: true },
-  { values: [0, 0, 3], expected: 3, edge: true },
-  { values: [2, 2, 2], expected: 6, edge: true },
-  { values: [Number.MAX_SAFE_INTEGER, 0], expected: Number.MAX_SAFE_INTEGER, edge: true },
-];
+type HiddenCase = { values: readonly number[]; expected: number; edge: boolean };
+type TaskVariant = {
+  id: string;
+  rubricVersion: string;
+  submissionSchema: z.ZodType<ChallengeSubmission>;
+  hiddenCases: readonly HiddenCase[];
+  run: (testCase: HiddenCase, submission: ChallengeSubmission) => number;
+};
 
 const SubmissionSchema = z.object({
   operation: z.literal("sum_values_above_threshold"),
@@ -25,6 +20,32 @@ const SubmissionSchema = z.object({
   explanation: z.string().trim().min(1).max(2_000),
 });
 export type ChallengeSubmission = z.infer<typeof SubmissionSchema>;
+
+// Registry keeps task-specific validation, hidden cases, and evaluation logic
+// together. Add future variants here without changing attempt lifecycle code.
+// Hidden cases stay private inside this server-only module.
+const TASK_VARIANTS: ReadonlyMap<string, TaskVariant> = new Map([
+  ["bounded-positive-sum-v1", {
+    id: "bounded-positive-sum-v1",
+    rubricVersion: "bounded-positive-sum-rubric-v1",
+    submissionSchema: SubmissionSchema,
+    hiddenCases: [
+      { values: [2, 4, 1], expected: 7, edge: false },
+      { values: [-3, 5, -1], expected: 5, edge: false },
+      { values: [], expected: 0, edge: true },
+      { values: [-8, -2], expected: 0, edge: true },
+      { values: [0, 0, 3], expected: 3, edge: true },
+      { values: [2, 2, 2], expected: 6, edge: true },
+      { values: [Number.MAX_SAFE_INTEGER, 0], expected: Number.MAX_SAFE_INTEGER, edge: true },
+    ],
+    run: (testCase, submission) => testCase.values.reduce(
+      (sum, value) => value > submission.threshold ? sum + value : sum,
+      0,
+    ),
+  }],
+]);
+
+export const CHALLENGE_ID = "bounded-positive-sum-v1";
 
 type StoredAttempt = z.infer<typeof ChallengeAttemptTokenSchema>;
 
@@ -74,10 +95,6 @@ export type ChallengeScoreBreakdown = {
   explanationRubric: number;
 };
 
-function runBoundedRule(values: readonly number[], threshold: number): number {
-  return values.reduce((sum, value) => value > threshold ? sum + value : sum, 0);
-}
-
 function scoreExplanation(explanation: string): number {
   const normalized = explanation.toLocaleLowerCase("en-US");
   const concepts = ["positive", "zero", "empty", "negative"];
@@ -91,26 +108,27 @@ export async function evaluateChallengeAttempt(
   now: Date,
 ): Promise<{ result: ChallengeResult; breakdown: ChallengeScoreBreakdown }> {
   if (!Number.isFinite(now.getTime())) throw new Error("The evaluation time is invalid.");
-  const parsed = SubmissionSchema.safeParse(submission);
-  if (!parsed.success) throw new Error("The bounded challenge submission is invalid.");
-
   const tokenDigest = await digestToken(token);
   const attempt = store.attempts.get(tokenDigest);
   if (attempt === undefined || attempt.consumedAt !== null) throw new Error("The challenge attempt is invalid or already used.");
   if (Date.parse(attempt.expiresAt) <= now.getTime()) throw new Error("The challenge attempt has expired.");
+  const variant = TASK_VARIANTS.get(attempt.challengeId);
+  if (variant === undefined) throw new Error("The challenge variant is unavailable.");
+  const parsed = variant.submissionSchema.safeParse(submission);
+  if (!parsed.success) throw new Error("The bounded challenge submission is invalid.");
 
   // Consume before scoring so retries cannot replay a token after an error.
   store.attempts.set(tokenDigest, ChallengeAttemptTokenSchema.parse({ ...attempt, consumedAt: now.toISOString() }));
 
-  const correctCount = HIDDEN_CASES.filter((testCase) =>
-    runBoundedRule(testCase.values, parsed.data.threshold) === testCase.expected,
+  const correctCount = variant.hiddenCases.filter((testCase) =>
+    variant.run(testCase, parsed.data) === testCase.expected,
   ).length;
-  const edgeCases = HIDDEN_CASES.filter((testCase) => testCase.edge);
+  const edgeCases = variant.hiddenCases.filter((testCase) => testCase.edge);
   const edgeCorrect = edgeCases.filter((testCase) =>
-    runBoundedRule(testCase.values, parsed.data.threshold) === testCase.expected,
+    variant.run(testCase, parsed.data) === testCase.expected,
   ).length;
   const breakdown: ChallengeScoreBreakdown = {
-    correctness: correctCount / HIDDEN_CASES.length,
+    correctness: correctCount / variant.hiddenCases.length,
     edgeCases: edgeCorrect / edgeCases.length,
     explanationRubric: scoreExplanation(parsed.data.explanation),
   };
@@ -121,7 +139,7 @@ export async function evaluateChallengeAttempt(
       challengeId: CHALLENGE_ID,
       status: "scored",
       score,
-      rubricVersion: RUBRIC_VERSION,
+      rubricVersion: variant.rubricVersion,
     },
     breakdown,
   };

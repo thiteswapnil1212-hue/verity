@@ -135,6 +135,7 @@ export const LlmUnavailableSchema = z.object({
   status: z.literal("unavailable"),
   reason: z.enum(["missing_api_key", "invalid_output", "provider_error"]),
   retryCount: z.number().int().min(0).max(1),
+  providersAttempted: z.array(z.enum(["groq", "gemini"])),
 });
 export type LlmUnavailable = z.infer<typeof LlmUnavailableSchema>;
 

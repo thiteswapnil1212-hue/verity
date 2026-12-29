@@ -67,7 +67,7 @@ export function createVerificationGraph(agents: AgentSet = { evidence: evidenceA
         missingSources: result.value.missingSources,
         evidenceAttempts: state.evidenceAttempts + 1,
         verification: { status: "collecting" as const, phase: "evidence" as const, updatedAt: new Date().toISOString() },
-        trace: [event("evidence", "evidence_recommendation", { recommendation: result.value.recommendation, reasonCodes: result.value.reasonCodes.join(","), evidenceReferences: result.value.evidenceReferences.join(",") })],
+        trace: [event("evidence", "evidence_recommendation", { provider: result.provider, recommendation: result.value.recommendation, reasonCodes: result.value.reasonCodes.join(","), evidenceReferences: result.value.evidenceReferences.join(",") })],
         outcome: result.value.recommendation === "human_review" ? "human_review" as const : null,
       };
     })
@@ -79,7 +79,7 @@ export function createVerificationGraph(agents: AgentSet = { evidence: evidenceA
       return { integrityRisk: result.value.integrity.risk,
         outcome: result.value.recommendation === "human_review" ? "human_review" as const : null,
         verification: { status: "assessing" as const, phase: "integrity" as const, updatedAt: new Date().toISOString() },
-        trace: [event("integrity", "integrity_recommendation", { recommendation: result.value.recommendation, risk: result.value.integrity.risk, reasonCodes: result.value.reasonCodes.join(","), evidenceReferences: result.value.evidenceReferences.join(",") })] };
+        trace: [event("integrity", "integrity_recommendation", { provider: result.provider, recommendation: result.value.recommendation, risk: result.value.integrity.risk, reasonCodes: result.value.reasonCodes.join(","), evidenceReferences: result.value.evidenceReferences.join(",") })] };
     })
     .addNode("challenge", async (state) => ({
       challengeCompleted: state.challengeScore !== undefined,
@@ -101,7 +101,7 @@ export function createVerificationGraph(agents: AgentSet = { evidence: evidenceA
           : state.evidenceConfidence < 0.55 || state.integrityRisk === "moderate" ? "issue_with_limitations" as const : "issue" as const;
       return { outcome, challengeRetries: state.challengeRetries + (result.value.recommendation === "retry_different_task" && state.challengeRetries < 1 ? 1 : 0),
         verification: { status: outcome === "human_review" ? "needs_human_review" as const : "verified" as const, phase: "complete" as const, updatedAt: new Date().toISOString() },
-        trace: [event("assessment", "assessment_recommendation", { recommendation, outcome, reasonCodes: result.value.reasonCodes.join(","), evidenceReferences: result.value.evidenceReferences.join(",") })] };
+        trace: [event("assessment", "assessment_recommendation", { provider: result.provider, recommendation, outcome, reasonCodes: result.value.reasonCodes.join(","), evidenceReferences: result.value.evidenceReferences.join(",") })] };
     })
     .addNode("human_review", async (state) => {
       const decision = interrupt({ kind: "human_review", message: "Review uncertain verification evidence." });

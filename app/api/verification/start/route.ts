@@ -6,6 +6,7 @@ import { runVerification } from "../../../../lib/graph.ts";
 import { apiState, auth, errorResponse, json, makeReviewCaseToken, readJson } from "../../../../lib/api.ts";
 import { signStatelessToken } from "../../../../lib/credential.ts";
 import { CHALLENGE_ID, visibleChallenge } from "../../../../lib/challenge.ts";
+import { recordAudit, recordReviewCase, recordVerification } from "../../../../lib/db.ts";
 import type { VerificationInput } from "../../../../lib/graph.ts";
 // Evidence + integrity agents with provider fallback need more than the
 // default function budget; LLM calls themselves are timeout-bounded.
@@ -40,6 +41,13 @@ export async function POST(request: Request): Promise<Response> {
   const integrity = assessIntegrity({ records });
   const row = { id, subject, persona: persona.id, displayName: `Synthetic ${persona.label.replaceAll("_", " ")} persona`, outcome: challengeRequired ? "challenge_required" : result.outcome ?? "human_review", trace: result.trace, reasons: integrity.reasonCodes.length ? [...integrity.reasonCodes] : result.trace.map((event) => event.event), evidenceReferences: records.map((record) => `activity:${record.id}`) };
   apiState.verifications.set(id, row);
+  // Persist when PostgreSQL is configured; signed tokens remain the
+  // fallback when it is not (helpers return false, never throw).
+  await recordVerification({ id: row.id, subject: row.subject, personaId: row.persona, displayName: row.displayName, outcome: row.outcome, reasons: row.reasons, evidenceReferences: row.evidenceReferences, trace: row.trace });
+  if (row.outcome === "human_review") {
+    await recordReviewCase({ verificationId: id, personaId: persona.id, displayName: row.displayName, reasons: row.reasons, evidenceReferences: row.evidenceReferences });
+  }
+  await recordAudit(subject, "verification_started", id, { personaId: persona.id, outcome: row.outcome });
   const reviewCaseToken = row.outcome === "human_review"
     ? await makeReviewCaseToken({ verificationId: id, personaId: persona.id, displayName: row.displayName, reasons: row.reasons, evidenceReferences: row.evidenceReferences, synthetic: true })
     : undefined;

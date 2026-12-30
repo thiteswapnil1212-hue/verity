@@ -5,6 +5,7 @@ import { resumeVerification, runVerification } from "../../../../lib/graph.ts";
 import { encodeCredentialToken, issueCredential, signStatelessToken, verifyStatelessToken } from "../../../../lib/credential.ts";
 import { SYNTHETIC_PERSONAS } from "../../../../lib/data.ts";
 import { calculateMetrics } from "../../../../lib/metrics.ts";
+import { recordAudit, recordCredential, recordReviewCase, recordVerification } from "../../../../lib/db.ts";
 export const maxDuration = 60;
 type Resumer = typeof resumeVerification;
 let resumer: Resumer = resumeVerification;
@@ -92,9 +93,15 @@ export async function POST(request: Request): Promise<Response> {
       // Self-contained signed credential token: any instance can verify it.
       // Identity is a separate signed claim held by the student only.
       const identityToken = await signStatelessToken({ kind: "identity_claim", pseudonymousSubject: issued.pseudonymousSubject, displayName: row.displayName, owner: subject, credentialId: issued.id });
+      await recordCredential(issued, subject, row.displayName);
       credential = { id: await encodeCredentialToken(issued), credentialId: issued.id, signature: issued.signature, identityToken };
       row.credentialId = issued.id;
     }
+    await recordVerification({ id: row.id, subject: row.subject, personaId: row.persona, displayName: row.displayName, outcome: row.outcome, reasons: row.reasons, evidenceReferences: row.evidenceReferences, trace: row.trace, ...(row.credentialId ? { credentialId: row.credentialId } : {}) });
+    if (row.outcome === "human_review") {
+      await recordReviewCase({ verificationId: row.id, personaId: row.persona, displayName: row.displayName, reasons: row.reasons, evidenceReferences: row.evidenceReferences });
+    }
+    await recordAudit(subject, "challenge_submitted", row.id, { outcome: row.outcome, score: scored.result.score });
     const reviewCaseToken = row.outcome === "human_review"
       ? await makeReviewCaseToken({ verificationId: row.id, personaId: row.persona, displayName: row.displayName, reasons: row.reasons, evidenceReferences: row.evidenceReferences, synthetic: true })
       : undefined;

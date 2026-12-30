@@ -11,6 +11,10 @@ export async function POST(request: Request): Promise<Response> {
     return errorResponse(400, "invalid_case", "Review case token is invalid.");
   }
   if (!row && !reviewCase) return errorResponse(404, "not_found", "Verification not found.");
+  if (parsed.value.decision === "issue_with_limitations" && apiState.decidedCases.has(parsed.value.verificationId)) {
+    return errorResponse(409, "already_decided", "This case was already decided.");
+  }
+  if (parsed.value.decision === "issue_with_limitations") apiState.decidedCases.add(parsed.value.verificationId);
 
   let outcome: string;
   if (row) {

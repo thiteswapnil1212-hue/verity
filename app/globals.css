@@ -615,3 +615,82 @@ th{font-size:11.5px}
 .modal-actions{justify-content:flex-end;margin-top:8px}
 .modal-actions .btn{margin-top:14px}
 .access label{margin-top:0}
+
+/* ---------- One product theme: landing and app share charcoal + lime ---------- */
+.main{background:#0b0e11;color:#eef2f5}
+.hero{border-bottom-color:#1e262f}
+.hero h1{color:#fff}
+.hero h1 em{color:#a3e635}
+.hero p{color:#c3cdd6}
+.hero .eyebrow{color:#a3e635}
+.steps li{background:#10161c;border-color:#26313d;color:#9fb0bf}
+.steps li.current{border-color:#a3e635;box-shadow:0 6px 18px rgba(0,0,0,.35);color:#fff}
+.steps li.current span{background:#a3e635;color:#11161c}
+.steps li.done{color:#a3e635}
+.steps li.done span{background:#1d2b12;color:#a3e635}
+.panel{background:#10161c;border-color:#26313d;color:#eef2f5;box-shadow:0 12px 32px rgba(0,0,0,.28)}
+.panel h2,.panel h3{color:#fff}
+.sub,.hint{color:#9fb0bf}
+label{color:#e6ecf1}
+.persona{background:#141b22;border-color:#26313d;color:#eef2f5}
+.persona span{color:#9fb0bf}
+.persona:hover{border-color:#3a4a38}
+.persona[aria-pressed=true]{border-color:#a3e635;background:#151d12;box-shadow:inset 3px 0 #a3e635}
+.persona-letter{background:#1e262f;color:#c8d0d8}
+.persona[aria-pressed=true] .persona-letter{background:#a3e635;color:#11161c}
+input,select,textarea{background:#0d1218;border-color:#2e3a46;color:#eef2f5}
+input:hover,textarea:hover{border-color:#46545f}
+input:focus,textarea:focus{border-color:#a3e635;box-shadow:0 0 0 3px rgba(163,230,53,.16)}
+.btn{background:#a3e635;border-color:#a3e635;color:#11161c;box-shadow:0 6px 18px rgba(163,230,53,.18)}
+.btn:hover:not(:disabled){background:#bef264;box-shadow:0 10px 24px rgba(163,230,53,.22)}
+.btn.secondary{background:#141b22;color:#eef2f5;border-color:#2e3a46}
+.btn.secondary:hover:not(:disabled){background:#1a232c;border-color:#46545f}
+.btn.danger{background:#1a1214;color:#f3b4b4;border-color:#5c2b2b}
+.btn.danger:hover:not(:disabled){background:#2a1618;border-color:#991b1b}
+.btn.danger-solid{background:#991b1b;border-color:#991b1b;color:#fff}
+.spinner{border-color:rgba(17,22,28,.3);border-top-color:#11161c}
+.btn.secondary .spinner{border-color:rgba(238,242,245,.3);border-top-color:#eef2f5}
+.notice{background:#171d13;border-color:#33431f;color:#e6f2d4}
+.notice.ok{background:#14200f;border-left-color:#a3e635}
+.notice.bad{background:#2a1416;border-color:#5c2b2b;border-left-color:#e05252;color:#f6d7d7}
+.kpi{background:#141b22;border-color:#26313d;border-top-color:#a3e635}
+.kpi.blue{border-top-color:#7aa5f8}
+.kpi.amber{border-top-color:#e0a33e}
+.kpi.red{border-top-color:#e05252}
+.kpi small,.kpi span{color:#9fb0bf}
+.kpi strong{color:#fff}
+.chart{background:#141b22;border-color:#26313d}
+.timeline{border-bottom-color:#2e3a46}
+.timeline i{background:#33431f}
+.timeline i.active{background:#a3e635}
+.timeline i:hover{background:#bef264}
+.chart-axis{color:#8b96a1}
+th{color:#8b96a1}
+th,td{border-bottom-color:#232e38}
+tbody tr:hover{background:#141b22}
+.bar{background:#232e38}
+.bar i{background:#a3e635}
+.bar i.mid{background:#84cc16}
+.bar i.low{background:#e0a33e}
+.badge{background:#1d2b12;color:#bef264}
+.badge.grey{background:#1e262f;color:#9fb0bf}
+.outcome{background:#1d2b12;color:#bef264}
+.dl dt{color:#8b96a1}
+.empty{background:#10161c;border-color:#2e3a46;color:#9fb0bf}
+.empty b{color:#fff}
+.access summary{color:#9fb0bf}
+.trace::before{background:#2e3a46}
+.trace li{border-bottom-color:#232e38}
+.trace li::before{background:#10161c;border-color:#a3e635}
+.trace time,.trace p{color:#9fb0bf}
+.timer{background:#241a0d;color:#f0c36d;border-color:#4a3814}
+.timer.urgent{background:#2a1416;color:#f3b4b4;border-color:#5c2b2b}
+.footer{background:#0b0e11;border-top-color:#1c232b;color:#69737e}
+.consent{color:#e6ecf1}
+/* Proof card stays a light certificate on the dark product, seal fits its circle */
+.card{padding-right:128px}
+.seal{width:92px;height:92px;top:20px;right:22px;padding:10px}
+.seal b{font-size:9px;letter-spacing:.1em}
+.seal span{font-size:7.5px;letter-spacing:.08em}
+.synthetic{white-space:normal;line-height:1.4}
+@media(max-width:900px){.card{padding-right:22px}.seal{width:72px;height:72px;top:14px;right:14px}.card h3,.card .card-sub{padding-right:76px}}

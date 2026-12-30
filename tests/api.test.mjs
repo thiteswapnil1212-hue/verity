@@ -48,7 +48,7 @@ test("blind credential verify omits identity; valid grant enables identity discl
   const grant = await createGrant(request("/api/disclosure/grant", "POST", { credentialId: credential.id, verifierId: "viewer-1", expiresAt: "2030-01-01T00:00:00.000Z" }, process.env.VERITY_STUDENT_TOKEN));
   assert.equal(grant.status, 200);
   const disclosed = await verifyCredential(new Request(`http://localhost/api/credential/verify?credentialId=${credential.id}&discloseIdentity=true&verifierId=viewer-1`, { headers: auth(process.env.VERITY_VERIFIER_TOKEN) }));
-  assert.equal((await disclosed.json()).identity.displayName, "Synthetic Genuine Persona");
+  assert.equal((await disclosed.json()).identity.displayName, "Aarav Sharma (sample)");
 });
 
 test("tampered credential fails API verification", async () => {
@@ -157,7 +157,7 @@ test("challenge retry returns a new attempt and issues no credential", async () 
   assert.ok(disclosedBody.summaries.en.proves.length > 0);
   assert.ok(disclosedBody.summaries.hi.doesNotProve.length > 0);
   assert.ok(disclosedBody.fieldsDisclosed.includes("identity.displayName"));
-  assert.ok(disclosedBody.identity.displayName.includes("genuine"));
+  assert.ok(disclosedBody.identity.displayName.includes("Aarav"));
 });
 
 test("reviewer queue has seeded synthetic cases and signed case tokens decide statelessly", async () => {

@@ -169,14 +169,14 @@ export function credentialSummary(credential: Credential, language: "en" | "hi")
   if (language === "hi") {
     return {
       language,
-      summary: `यह क्रेडेंशियल ${credential.skill} कौशल के प्रमाण का सार देता है।`,
+      summary: `यह कार्ड ${credential.evidencePeriod.start} से ${credential.evidencePeriod.end} तक के ${credential.skill} कार्य का सत्यापित सार है। नाम तभी दिखेगा जब विद्यार्थी स्वयं अनुमति दे।`,
       proves: ["दर्ज साक्ष्य अवधि में प्रस्तुत कौशल-साक्ष्य का सार", "दर्ज विश्वास स्तर और अखंडता स्थिति"],
       doesNotProve: ["व्यक्ति की पहचान अपने आप नहीं बताता", "भविष्य के प्रदर्शन या हर संदर्भ में क्षमता की गारंटी नहीं देता", "साक्ष्य की स्वतंत्र पुष्टि का विकल्प नहीं है"],
     };
   }
   return {
     language,
-    summary: `This credential summarizes evidence for the ${credential.skill} skill.`,
+    summary: `This card summarizes verified ${credential.skill} work from ${credential.evidencePeriod.start} to ${credential.evidencePeriod.end}. The name is shown only if the student chooses to reveal it.`,
     proves: ["A summary of skill evidence for the stated evidence period", "The recorded confidence level and integrity status"],
     doesNotProve: ["The person's identity by itself", "Future performance or ability in every context", "Independent confirmation of the underlying evidence"],
   };

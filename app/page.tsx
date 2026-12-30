@@ -3,13 +3,20 @@ import { useEffect, useState, type CSSProperties } from "react";
 
 type Json = Record<string, unknown>;
 const personas = [
-  ["persona-genuine", "Steady worker", "Consistent work over 30 days"],
-  ["persona-edited", "Edited record", "Work history was changed later"],
-  ["persona-scripted", "Automated activity", "Repetitive, machine-like pattern"],
-  ["persona-padded", "Inflated hours", "Hours without matching work"],
-  ["persona-irregular_genuine", "Irregular schedule", "Real work, with gaps"],
-  ["persona-sync_mismatch", "Conflicting sources", "Records do not agree"],
+  ["persona-genuine", "Aarav · Steady worker", "Practised Python most days for a month"],
+  ["persona-edited", "Meera · Edited record", "A few days were changed later"],
+  ["persona-scripted", "Rohan · Automated activity", "Same pattern every single day"],
+  ["persona-padded", "Kavya · Inflated hours", "Long hours, almost no finished work"],
+  ["persona-irregular_genuine", "Imran · Irregular schedule", "Real work around a part-time job"],
+  ["persona-sync_mismatch", "Sana · Conflicting sources", "Records do not agree"],
 ] as const;
+const reasonText = (code: string) => ({
+  activity_pattern_compression: "Same pattern repeated every day",
+  hours_without_corresponding_work: "Many hours, very little finished work",
+  record_edit_metadata: "Record was edited after the fact",
+  cross_source_mismatch: "Witness source disagrees",
+  insufficient_evidence: "Not enough evidence yet",
+} as Record<string, string>)[code] ?? code.replaceAll("_", " ");
 const pct = (v: unknown) => typeof v === "number" ? `${Math.round(v * 100)}%` : "—";
 const text = (v: unknown) => typeof v === "string" ? v : v == null ? "—" : String(v);
 const arr = (v: unknown): Json[] => Array.isArray(v) ? v.filter((x): x is Json => !!x && typeof x === "object") : [];
@@ -164,16 +171,17 @@ export default function Home() {
           {!run && <div className="empty"><b>Your result will appear here</b>Start verification to see your work summary, trust checks, and proof card.</div>}
           {run && <>
             <section className="panel"><div className="row between"><h2>Your work summary</h2><span className="mono">{text(run.verificationId)}</span></div>
-              <p className="sub">Status <span className="outcome">{text(run.outcome).replaceAll("_", " ")}</span></p>
+              <p className="sub"><b>{text(obj(run.persona).displayName)}</b> · {text(obj(run.persona).skill)}<br />{text(obj(run.persona).story)}</p><p className="sub">Status <span className="outcome">{text(run.outcome).replaceAll("_", " ")}</span></p>
               <div className="kpis">
                 <div className="kpi"><small>Your work</small><strong>{pct(skill.aggregateScore)}</strong><span>Based on your activity</span></div>
                 <div className="kpi blue"><small>Confidence</small><strong>{pct(confidence.score)}</strong><span>{text(confidence.band)} confidence</span></div>
-                <div className={`kpi ${text(integrity.risk) === "low" ? "" : text(integrity.risk) === "high" ? "red" : "amber"}`}><small>Trust check</small><strong style={{ textTransform: "capitalize" }}>{text(integrity.risk)}</strong><span>{arr(integrity.reasonCodes).length ? text(integrity.reasonCodes) : "No concerns found"}</span></div>
+                <div className={`kpi ${text(integrity.risk) === "low" ? "" : text(integrity.risk) === "high" ? "red" : "amber"}`}><small>Trust check</small><strong style={{ textTransform: "capitalize" }}>{text(integrity.risk)}</strong><span>{Array.isArray(integrity.reasonCodes) && integrity.reasonCodes.length ? (integrity.reasonCodes as string[]).map(reasonText).join(" · ") : "No concerns found"}</span></div>
               </div>
               <h3>Your activity over time</h3>
+              <p className="sub">{evidence.filter((e) => Number(e.tasks) > 0).length} active days · {evidence.reduce((n, e) => n + (Number(e.tasks) || 0), 0)} tasks finished · {evidence.reduce((n, e) => n + (Number(e.hours) || 0), 0)} hours of work. Each bar is one day; taller means more tasks finished.</p>
               <div className="chart">
                 <div className="timeline" role="img" aria-label={`${evidence.length} days of activity`} >
-                  {evidence.map((e, i) => <i key={i} className={Number(e.tasks) > 0 ? "active" : ""} style={{ height: `${Math.max(4, (Number(e.tasks) / maxTasks) * 100)}%`, animationDelay: `${i * 22}ms` }} title={`${text(e.date)}: ${text(e.tasks)} tasks`} />)}
+                  {evidence.map((e, i) => <i key={i} className={Number(e.tasks) > 0 ? "active" : ""} style={{ height: `${Math.max(4, (Number(e.tasks) / maxTasks) * 100)}%`, animationDelay: `${i * 22}ms` }} title={`${text(e.date)}: ${text(e.tasks)} tasks, ${text(e.hours)} hours`} />)}
                 </div>
                 <div className="chart-axis"><span>{text(evidence[0]?.date)}</span><span>{evidence.length} days</span><span>{text(evidence[evidence.length - 1]?.date)}</span></div>
               </div>
@@ -199,8 +207,14 @@ export default function Home() {
             {obj(run.credential).id && <section className="card">
               <div className="seal" aria-hidden="true"><div><b>VERIFIED</b><br /><span>SIGNED RECORD</span></div></div>
               <h3>Your proof card</h3><p className="card-sub">Share this card with employers. Your name stays hidden until you reveal it.</p>
-              <dl className="dl"><dt>Card code</dt><dd className="mono">{text(obj(run.credential).id).slice(0, 42)}…</dd>
+              <dl className="dl">
+                <dt>Skill</dt><dd>{text(obj(run.credential).skill)}</dd>
+                <dt>Work period</dt><dd>{text(obj(obj(run.credential).evidencePeriod).start)} to {text(obj(obj(run.credential).evidencePeriod).end)}</dd>
+                <dt>Confidence</dt><dd>{pct(obj(obj(run.credential).confidence).score)}</dd>
+                <dt>Trust check</dt><dd style={{ textTransform: "capitalize" }}>{text(obj(run.credential).integrityStatus)}</dd>
+                <dt>Issued by</dt><dd>{text(obj(run.credential).issuer)}</dd>
                 <dt>Your name</dt><dd>Hidden until you reveal it</dd>
+                <dt>Card code</dt><dd className="mono">{text(obj(run.credential).id).slice(0, 42)}…</dd>
                 <dt>Verified seal</dt><dd className="mono">{text(obj(run.credential).signature).slice(0, 32)}…</dd></dl>
               <div className="row"><button className="btn" onClick={() => act("copy", async () => { await navigator.clipboard.writeText(text(obj(run.credential).id)); setNotice("Proof card code copied. Share it with an employer."); })}>Copy share code</button>
                 <button className="btn secondary" onClick={() => setTab("employer")}>See employer view</button>
@@ -229,9 +243,10 @@ export default function Home() {
             <dt>Confidence</dt><dd>{pct(obj(obj(verify.credential).confidence).score)}</dd>
             <dt>Trust check</dt><dd style={{ textTransform: "capitalize" }}>{text(obj(verify.credential).integrityStatus)}</dd>
             <dt>Name</dt><dd>{obj(verify.identity).displayName ? text(obj(verify.identity).displayName) : "Hidden by the candidate"}</dd>
+            <dt>Issued</dt><dd>{text(obj(verify.credential).issuedAt).slice(0, 10)} · valid until {text(obj(verify.credential).expiresAt).slice(0, 10)}</dd>
             <dt>What you can see</dt><dd className="mono">{Array.isArray(verify.fieldsDisclosed) ? verify.fieldsDisclosed.join(", ") : "—"}</dd>
           </dl>
-          <h3>Summary</h3><p>{text(obj(obj(verify.summaries).en).summary)}</p>
+          <h3>Summary</h3><p>{text(obj(obj(verify.summaries).en).summary)}</p><h3>सारांश (Hindi)</h3><p lang="hi">{text(obj(obj(verify.summaries).hi).summary)}</p>
           <h3>What this shows</h3><ul className="proves">{(Array.isArray(obj(obj(verify.summaries).en).proves) ? obj(obj(verify.summaries).en).proves as string[] : []).map((x) => <li key={x}>{x}</li>)}</ul>
           <h3>What this does not show</h3><ul className="proves">{(Array.isArray(obj(obj(verify.summaries).en).doesNotProve) ? obj(obj(verify.summaries).en).doesNotProve as string[] : []).map((x) => <li key={x}>{x}</li>)}</ul>
         </div>}
@@ -249,7 +264,7 @@ export default function Home() {
         {queue !== null && (queue.length === 0 ? <div className="empty" style={{ marginTop: 16 }}>No cases waiting. Flagged verifications will appear here.</div>
           : <table style={{ marginTop: 16 }}><thead><tr><th>Case</th><th>Why it is here</th><th>Work records</th><th>Decision</th></tr></thead>
             <tbody>{queue.map((c) => <tr key={text(c.verificationId)}><td className="mono">{text(c.verificationId).slice(0, 8)}…</td>
-              <td>{text(c.displayName)}{c.seeded ? " · sample case" : ""}<br />{Array.isArray(c.reasons) ? [...new Set(c.reasons as string[])].join(", ") : "—"}</td>
+              <td>{text(c.displayName)}{c.seeded ? " · sample case" : ""}<br />{Array.isArray(c.reasons) ? [...new Set(c.reasons as string[])].map(reasonText).join(" · ") : "—"}</td>
               <td>{Array.isArray(c.evidenceReferences) ? `${c.evidenceReferences.length} days` : "—"}</td>
               <td><div className="row">
                 <button className="btn small" disabled={!!busy} onClick={() => act("decide", async () => {

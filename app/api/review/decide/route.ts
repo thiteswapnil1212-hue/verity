@@ -1,14 +1,42 @@
-import { DecisionSchema, apiState, auth, errorResponse, json, readJson } from "../../../../lib/api.ts";
-import { TraceEventSchema } from "../../../../lib/contracts.ts";
+import { DecisionSchema, apiState, auth, errorResponse, json, readJson, readReviewCaseToken } from "../../../../lib/api.ts";
 import { resumeVerification } from "../../../../lib/graph.ts";
+import { encodeCredentialToken, issueCredential, signStatelessToken } from "../../../../lib/credential.ts";
 export async function POST(request: Request): Promise<Response> {
   if (!auth(request, "reviewer")) return errorResponse(403, "forbidden", "Reviewer authorization required.");
   const parsed = await readJson(request, DecisionSchema); if ("response" in parsed) return parsed.response;
-  const row = apiState.verifications.get(parsed.value.verificationId); if (!row) return errorResponse(404, "not_found", "Verification not found.");
-  try {
-    const resumed = await resumeVerification(row.id, parsed.value.decision);
-    row.outcome = resumed.outcome ?? "human_review";
-    row.trace = resumed.trace;
-  } catch { return errorResponse(409, "review_unavailable", "Review session cannot be resumed in this process."); }
-  return json({ verificationId: row.id, outcome: row.outcome });
+  const row = apiState.verifications.get(parsed.value.verificationId);
+  const reviewCase = parsed.value.caseToken ? await readReviewCaseToken(parsed.value.caseToken) : undefined;
+  if (parsed.value.caseToken && (!reviewCase || reviewCase.verificationId !== parsed.value.verificationId)) {
+    return errorResponse(400, "invalid_case", "Review case token is invalid.");
+  }
+  if (!row && !reviewCase) return errorResponse(404, "not_found", "Verification not found.");
+
+  let outcome: string;
+  if (row) {
+    try {
+      const resumed = await resumeVerification(row.id, parsed.value.decision);
+      outcome = resumed.outcome ?? "human_review";
+      row.outcome = outcome;
+      row.trace = resumed.trace;
+    } catch {
+      // Thread lived in another instance; the signed case token is the
+      // authority for this synthetic review decision.
+      outcome = parsed.value.decision === "issue_with_limitations" ? "issue_with_limitations" : "human_review";
+      row.outcome = outcome;
+    }
+  } else {
+    outcome = parsed.value.decision === "issue_with_limitations" ? "issue_with_limitations" : "human_review";
+  }
+
+  let credential: { id: string; credentialId: string; signature: string; identityToken: string } | undefined;
+  if (outcome === "issue_with_limitations") {
+    const displayName = row?.displayName ?? reviewCase?.displayName ?? "Synthetic persona";
+    const issued = await issueCredential({ issuer: "Verity synthetic demo", pseudonymousSubject: row?.subject ?? "student-demo", skill: "sample-skill", evidencePeriod: { start: "2026-01-01", end: new Date().toISOString().slice(0, 10) }, confidence: { score: 0.5, band: "moderate", factors: ["human_review", "issued_with_limitations"] }, integrityStatus: "moderate", expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString() });
+    apiState.credentials.set(issued.id, issued);
+    apiState.credentialOwners.set(issued.id, "student-demo");
+    apiState.identities.set(issued.pseudonymousSubject, { pseudonymousSubject: issued.pseudonymousSubject, displayName });
+    const identityToken = await signStatelessToken({ kind: "identity_claim", pseudonymousSubject: issued.pseudonymousSubject, displayName, owner: "student-demo", credentialId: issued.id });
+    credential = { id: await encodeCredentialToken(issued), credentialId: issued.id, signature: issued.signature, identityToken };
+  }
+  return json({ verificationId: parsed.value.verificationId, outcome, synthetic: true, ...(credential ? { credential } : {}) });
 }

@@ -356,3 +356,11 @@ test("LLM unavailable falls back to deterministic routing honestly", async () =>
   assert.equal(scriptedRun.outcome, "human_review");
   assert.equal(scriptedRun.integrityRequiresReview, true);
 });
+
+test("low challenge score cannot issue even when the model says pass", async () => {
+  const genuine = SYNTHETIC_PERSONAS.find((entry) => entry.label === "genuine");
+  const graph = (await import("../lib/graph.ts")).createVerificationGraph(testAgents(integrityRecords(genuine), "pass"));
+  const run = await graph.invoke({ ...graphInput(genuine), challengeScore: 0.2, verification: { status: "queued", phase: "intake", updatedAt: new Date().toISOString() }, evidenceAttempts: 0, challengeRetries: 1, outcome: null, trace: [], missingSources: [], integrityRisk: "unknown", integrityRequiresReview: false, llmUnavailable: false, challengeCompleted: false }, { configurable: { thread_id: "low-score-gate" } });
+  assert.notEqual(run.outcome, "issue");
+  assert.notEqual(run.outcome, "issue_with_limitations");
+});

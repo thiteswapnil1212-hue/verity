@@ -137,15 +137,22 @@ export function createVerificationGraph(agents: AgentSet = { evidence: evidenceA
           verification: { status: outcome === "human_review" ? "needs_human_review" as const : "verified" as const, phase: "complete" as const, updatedAt: new Date().toISOString() },
           trace: [event("assessment", "llm_unavailable", { reason: result.reason, modelsAttempted: (result.modelsAttempted ?? []).join(","), fallback: "deterministic_challenge_score", challengeScore: score, outcome })] };
       }
-      const recommendation = result.value.recommendation === "retry_different_task" && state.challengeRetries >= 1 ? "human_review" : result.value.recommendation;
+      // Deterministic score gate on every path: an LLM "pass" can never
+      // issue a card on a failing server-scored challenge, and an integrity
+      // flag can never be talked away. Low score retries once, then human.
+      const score = state.challengeScore ?? 0;
+      const gated = state.integrityRequiresReview || score < 0.7;
+      const recommendation = gated
+        ? (score < 0.7 && !state.integrityRequiresReview && state.challengeRetries < 1 ? "retry_different_task" : "human_review")
+        : result.value.recommendation === "retry_different_task" && state.challengeRetries >= 1 ? "human_review" : result.value.recommendation;
       const outcome = recommendation === "retry_different_task" ? null
         : recommendation === "human_review" ? "human_review" as const
         : state.evidenceScore < 0.35 ? "insufficient_evidence" as const
           : state.evidenceConfidence < 0.55 || state.integrityRisk === "moderate" ? "issue_with_limitations" as const : "issue" as const;
       return { outcome, challengeScore: recommendation === "retry_different_task" ? undefined : state.challengeScore,
-        challengeRetries: state.challengeRetries + (result.value.recommendation === "retry_different_task" && state.challengeRetries < 1 ? 1 : 0),
+        challengeRetries: state.challengeRetries + (recommendation === "retry_different_task" && state.challengeRetries < 1 ? 1 : 0),
         verification: { status: outcome === "human_review" ? "needs_human_review" as const : outcome === null ? "assessing" as const : "verified" as const, phase: outcome === null ? "challenge" as const : "complete" as const, updatedAt: new Date().toISOString() },
-        trace: [event("assessment", "assessment_recommendation", { provider: result.provider, model: result.model ?? "unknown", recommendation, outcome: outcome ?? "challenge_retry", reasonCodes: result.value.reasonCodes.join(","), evidenceReferences: result.value.evidenceReferences.join(",") })] };
+        trace: [event("assessment", "assessment_recommendation", { provider: result.provider, model: result.model ?? "unknown", recommendation, challengeScore: score, scoreGate: gated ? "applied" : "passed", outcome: outcome ?? "challenge_retry", reasonCodes: result.value.reasonCodes.join(","), evidenceReferences: result.value.evidenceReferences.join(",") })] };
     })
     .addNode("human_review", async (state) => {
       const decision = interrupt({ kind: "human_review", message: "Review uncertain verification evidence." });

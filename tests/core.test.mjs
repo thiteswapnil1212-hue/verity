@@ -196,7 +196,7 @@ test("Groq failure falls back once to Gemini and returns Gemini provider", async
     { provider: "groq", invoke: async () => { groqCalls += 1; throw new Error("rate limited"); } },
     { provider: "gemini", invoke: async () => { geminiCalls += 1; return { recommendation: "proceed", reasonCodes: ["ok"], evidenceReferences: ["ev-2"], missingSources: [], rationale: "Validated by fallback." }; } },
   ]);
-  assert.equal(groqCalls, 2);
+  assert.equal(groqCalls, 1); // provider errors are not retried: quota is precious
   assert.equal(geminiCalls, 1);
   assert.equal(result.status, "available");
   assert.equal(result.provider, "gemini");

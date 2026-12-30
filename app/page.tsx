@@ -263,7 +263,7 @@ export default function Home() {
       </section>}
 
       {tab === "metrics" && <section className="panel"><h2>Quality checks</h2>
-        <p className="sub">How accurately Verity separates genuine work from manipulated records, measured on sample data.</p>
+        <p className="sub">How accurately Verity separates genuine work from manipulated records, measured on 300 labelled sample cases, including irregular, shared-device, scripted, padded, edited and copied work.</p>
         <div style={{ maxWidth: 420 }}>{reviewerAccess}</div>
         <button className="btn" disabled={!!busy} onClick={() => act("metrics", async () => {
           if (!tokens.reviewer) throw new Error("Enter the reviewer key first.");
@@ -275,6 +275,7 @@ export default function Home() {
           <div className="kpi blue"><small>Caught</small><strong>{pct(metrics.recall)}</strong><span>Manipulated cases found</span></div>
           <div className="kpi amber"><small>Wrongly flagged</small><strong>{pct(metrics.falsePositiveRate)}</strong><span>Genuine work flagged</span></div>
           <div className="kpi red"><small>Missed</small><strong>{pct(metrics.falseNegativeRate)}</strong><span>Manipulated cases missed</span></div>
+          <div className="kpi"><small>Human review</small><strong>{pct(metrics.humanReviewRate)}</strong><span>Sent to a person, never auto-rejected</span></div>
           <div className="kpi blue"><small>Shared fields</small><strong>{Array.isArray(metrics.fieldsDisclosedInBlindVerify) ? metrics.fieldsDisclosedInBlindVerify.length : "—"}</strong><span>Name never included</span></div>
         </div>}
         {metrics && <p className="hint" style={{ marginTop: 14 }}>{text(obj(metrics.verificationTime).note)}</p>}

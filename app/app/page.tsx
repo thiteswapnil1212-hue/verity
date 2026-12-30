@@ -52,7 +52,7 @@ async function api(path: string, token: string, init: RequestInit = {}): Promise
 }
 
 export default function Home() {
-  const [tab, setTab] = useState("student");
+  const [tab, setTab] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "employer" ? "employer" : "student");
   const [tokens, setTokens] = useState({ student: "", reviewer: "", verifier: "" });
   const [persona, setPersona] = useState<string>("sample-a");
   const [run, setRun] = useState<Json | null>(null);
@@ -248,7 +248,20 @@ export default function Home() {
         <p className="sub">Paste a candidate's proof card code. You will see their verified work, not their name, unless they chose to reveal it.</p>
         <label htmlFor="cred">Proof card code</label>
         <input id="cred" value={credentialId} onChange={(e) => setCredentialId(e.target.value)} placeholder="Paste the code the candidate shared" />
-        <div className="row"><button className="btn" disabled={!!busy} onClick={() => act("verify", () => loadVerify(false))}>Verify card</button></div>
+        <div className="row"><button className="btn" disabled={!!busy} onClick={() => act("verify", () => loadVerify(false))}>Verify card</button>
+        <button className="btn secondary" disabled={!!busy} onClick={() => act("edited", async () => {
+          // Demo: change one word inside the card code, keep the old seal.
+          // Verification must fail, showing edits cannot pass unnoticed.
+          const parts = credentialId.trim().split(".");
+          if (parts.length !== 2) throw new Error("First paste a genuine proof card code, then try editing it.");
+          const payload = JSON.parse(atob(parts[0].replaceAll("-", "+").replaceAll("_", "/"))) as Json;
+          const cred = obj(payload.credential); cred.skill = "Expert everything"; payload.credential = cred;
+          const edited = `${btoa(JSON.stringify(payload)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "")}.${parts[1]}`;
+          setCredentialId(edited);
+          const q = new URLSearchParams({ credentialId: edited, discloseIdentity: "false", verifierId: "employer-demo" });
+          setVerify(await api(`/api/credential/verify?${q}`, tokens.verifier));
+          setNotice("One word was changed inside the card. Watch it fail the check.");
+        })}>Try an edited card</button></div>
         <p className="hint">The candidate's name appears only if they chose to share it with you.</p>
         {verify && <div style={{ marginTop: 20 }}>
           <div className={`notice ${verify.valid ? "ok" : "bad"}`}><b>{verify.valid ? "This card is genuine and unchanged." : text(verify.reason) === "revoked" ? "This card has been revoked by its owner." : "This card could not be verified — it may have been edited."}</b></div>

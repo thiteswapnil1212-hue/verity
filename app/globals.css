@@ -187,3 +187,18 @@ ul.proves li{margin:4px 0}
   html{scroll-behavior:auto}
   .bar i{width:var(--w,0%)}
 }
+
+/* ---------- Guided steps & discreet access ---------- */
+.steps{display:flex;gap:8px;flex-wrap:wrap;list-style:none;margin:20px 0 0;padding:0}
+.steps li{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px 6px 7px;font-size:13px;font-weight:600;color:var(--muted);transition:all .25s ease}
+.steps li span{width:22px;height:22px;border-radius:50%;background:#eceff2;color:var(--muted);display:grid;place-items:center;font-size:12px;font-weight:750}
+.steps li.current{border-color:var(--accent-2);color:var(--ink);box-shadow:var(--shadow)}
+.steps li.current span{background:var(--accent-2);color:#fff}
+.steps li.done{color:var(--accent)}
+.steps li.done span{background:var(--accent-soft);color:var(--accent)}
+.btn.big{width:100%;justify-content:center;padding:13px 17px;font-size:15.5px}
+.access{margin:6px 0 10px}
+.access summary{cursor:pointer;font-weight:650;font-size:13.5px;color:var(--muted);padding:6px 0}
+.access summary:hover{color:var(--ink)}
+.hero h1{max-width:760px}
+@media(max-width:900px){.steps{gap:6px}.steps li{font-size:12px;padding:5px 10px 5px 6px}}

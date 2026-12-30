@@ -74,10 +74,10 @@ export async function seedDemoCredential(): Promise<Credential | undefined> {
   const signingSecret = runtime.process?.env?.VERITY_SIGNING_SECRET;
   if (!signingSecret || signingSecret.length < 32) return undefined;
   const { signCredential } = await import("./credential.ts");
-  const credential = await signCredential({ id: "demo-credential-v1", issuer: "Verity synthetic demo", pseudonymousSubject: "subject-genuine-demo", skill: "sample-skill", evidencePeriod: { start: "2026-11-30", end: "2026-12-29" }, confidence: { score: 0.8, band: "high", factors: ["synthetic_demo"] }, integrityStatus: "low", issuedAt: "2026-12-29T00:00:00.000Z", expiresAt: "2030-01-01T00:00:00.000Z", version: "demo-v1" });
+  const credential = await signCredential({ id: "demo-credential-v1", issuer: "Verity", pseudonymousSubject: "subject-genuine-demo", skill: "Python programming", evidencePeriod: { start: "2026-11-30", end: "2026-12-29" }, confidence: { score: 0.8, band: "high", factors: ["synthetic_demo"] }, integrityStatus: "low", issuedAt: "2026-12-29T00:00:00.000Z", expiresAt: "2030-01-01T00:00:00.000Z", version: "demo-v1" });
   apiState.credentials.set(credential.id, credential);
   apiState.credentialOwners.set(credential.id, "student-demo");
-  apiState.identities.set(credential.pseudonymousSubject, { pseudonymousSubject: credential.pseudonymousSubject, displayName: "Synthetic Genuine Persona" });
+  apiState.identities.set(credential.pseudonymousSubject, { pseudonymousSubject: credential.pseudonymousSubject, displayName: "Aarav Sharma (sample)" });
   return credential;
 }
 
@@ -108,13 +108,13 @@ export async function readReviewCaseToken(token: string): Promise<ReviewCase | u
 export async function seededReviewCases(): Promise<Array<ReviewCase & { caseToken: string }>> {
   const [{ SYNTHETIC_PERSONAS }, { assessIntegrity }] = await Promise.all([import("./data.ts"), import("./integrity.ts")]);
   const cases: Array<ReviewCase & { caseToken: string }> = [];
-  for (const persona of SYNTHETIC_PERSONAS.filter((entry) => entry.label === "scripted" || entry.label === "padded")) {
+  for (const persona of SYNTHETIC_PERSONAS.filter((entry) => entry.label === "scripted" || entry.label === "padded" || entry.label === "edited")) {
     const records = persona.records.map((r, i) => ({ ...r, id: `${persona.id}-${i}`, witnessStatus: r.witnessRecord.status, edited: r.edited, revisionCount: r.revisionCount }));
     const integrity = assessIntegrity({ records });
     const reviewCase: ReviewCase = {
       verificationId: `seeded-review-${persona.label}`,
       personaId: persona.id,
-      displayName: `Synthetic ${persona.label} persona (seeded)`,
+      displayName: persona.displayName,
       reasons: [...integrity.reasonCodes],
       evidenceReferences: records.map((record) => `activity:${record.id}`),
       synthetic: true,

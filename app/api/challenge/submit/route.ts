@@ -18,7 +18,7 @@ async function freshAssessment(verificationId: string, personaId: string, score:
   const persona = SYNTHETIC_PERSONAS.find((entry) => entry.id === personaId);
   if (!persona) throw new Error("Persona unavailable for stateless resume.");
   const records = persona.records.map((r, i) => ({ ...r, id: `${persona.id}-${i}`, witnessStatus: r.witnessRecord.status, edited: r.edited, revisionCount: r.revisionCount }));
-  const metrics = calculateMetrics({ skillId: "sample-skill", records: persona.records, asOf: new Date().toISOString() });
+  const metrics = calculateMetrics({ skillId: persona.skill, records: persona.records, asOf: new Date().toISOString() });
   return runVerification({ verificationId, sources: [{ id: "synthetic-activity", kind: "activity_record", origin: "synthetic fixture", observedAt: new Date().toISOString(), recordIds: records.map((r) => r.id), synthetic: true }], records: persona.records, integrityRecords: records, requiredSourceKinds: ["activity_record"], evidenceScore: metrics.skillEvidence.aggregateScore ?? 0, evidenceConfidence: metrics.evidenceConfidence.score, challengeScore: score, explanation }, verificationId);
 }
 
@@ -68,7 +68,7 @@ export async function POST(request: Request): Promise<Response> {
 
     // Updated metrics so the live-challenge parameter shows the real score.
     const persona = SYNTHETIC_PERSONAS.find((entry) => entry.id === row.persona);
-    const metrics = persona ? calculateMetrics({ skillId: "sample-skill", records: persona.records, asOf: new Date().toISOString(), liveChallenge: { score: scored.result.score ?? 0, confidence: 0.9, evidenceReferences: [`challenge:${scored.result.challengeId}`] } }) : undefined;
+    const metrics = persona ? calculateMetrics({ skillId: persona.skill, records: persona.records, asOf: new Date().toISOString(), liveChallenge: { score: scored.result.score ?? 0, confidence: 0.9, evidenceReferences: [`challenge:${scored.result.challengeId}`] } }) : undefined;
 
     const interruptions = (resumed as unknown as { __interrupt__?: Array<{ value?: { kind?: string } }> }).__interrupt__;
     const challengeRequired = interruptions?.some((item) => item.value?.kind === "challenge_required") ?? false;
@@ -84,9 +84,9 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     row.outcome = resumed.outcome ?? "human_review";
-    let credential: { id: string; credentialId: string; signature: string; identityToken: string } | undefined;
+    let credential: Record<string, unknown> | undefined;
     if (resumed.outcome === "issue" || resumed.outcome === "issue_with_limitations") {
-      const issued = await issueCredential({ issuer: "Verity synthetic demo", pseudonymousSubject: row.subject, skill: "sample-skill", evidencePeriod: { start: "2026-01-01", end: new Date().toISOString().slice(0, 10) }, confidence: { score: resumed.evidenceConfidence ?? 0.5, band: (resumed.evidenceConfidence ?? 0.5) >= 0.75 ? "high" : (resumed.evidenceConfidence ?? 0.5) >= 0.4 ? "moderate" : "low", factors: ["server_computed"] }, integrityStatus: resumed.integrityRisk ?? "unknown", expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString() });
+      const issued = await issueCredential({ issuer: "Verity", pseudonymousSubject: row.subject, skill: persona?.skill ?? "Python programming", evidencePeriod: { start: persona?.records[0]?.date ?? "2026-11-30", end: persona?.records.at(-1)?.date ?? new Date().toISOString().slice(0, 10) }, confidence: { score: resumed.evidenceConfidence ?? 0.5, band: (resumed.evidenceConfidence ?? 0.5) >= 0.75 ? "high" : (resumed.evidenceConfidence ?? 0.5) >= 0.4 ? "moderate" : "low", factors: ["server_computed"] }, integrityStatus: resumed.integrityRisk ?? "unknown", expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString() });
       apiState.credentials.set(issued.id, issued);
       apiState.credentialOwners.set(issued.id, subject);
       apiState.identities.set(issued.pseudonymousSubject, { pseudonymousSubject: issued.pseudonymousSubject, displayName: row.displayName });
@@ -94,7 +94,7 @@ export async function POST(request: Request): Promise<Response> {
       // Identity is a separate signed claim held by the student only.
       const identityToken = await signStatelessToken({ kind: "identity_claim", pseudonymousSubject: issued.pseudonymousSubject, displayName: row.displayName, owner: subject, credentialId: issued.id });
       await recordCredential(issued, subject, row.displayName);
-      credential = { id: await encodeCredentialToken(issued), credentialId: issued.id, signature: issued.signature, identityToken };
+      credential = { id: await encodeCredentialToken(issued), credentialId: issued.id, signature: issued.signature, identityToken, skill: issued.skill, evidencePeriod: issued.evidencePeriod, confidence: issued.confidence, integrityStatus: issued.integrityStatus, issuedAt: issued.issuedAt, expiresAt: issued.expiresAt, issuer: issued.issuer };
       row.credentialId = issued.id;
     }
     await recordVerification({ id: row.id, subject: row.subject, personaId: row.persona, displayName: row.displayName, outcome: row.outcome, reasons: row.reasons, evidenceReferences: row.evidenceReferences, trace: row.trace, ...(row.credentialId ? { credentialId: row.credentialId } : {}) });

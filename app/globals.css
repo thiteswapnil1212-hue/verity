@@ -595,3 +595,12 @@ th{font-size:11.5px}
 .notice>span{flex:1}
 .notice-close{flex:none;background:none;border:none;font-size:20px;line-height:1;padding:0 2px;color:inherit;opacity:.65}
 .notice-close:hover{opacity:1}
+.persona{display:flex;align-items:center;gap:12px}
+.persona-letter{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#eceff2;color:#47525e;font-family:"Clash Display",var(--font-display-fallback),sans-serif;font-weight:600;font-size:16px}
+.persona[aria-pressed=true] .persona-letter{background:#11161c;color:#a3e635}
+.persona-copy{display:grid;gap:1px}
+.kpi-trust strong{font-size:24px;line-height:1.25;padding-top:5px}
+.bar i.mid{background:#65a30d}
+.bar i.low{background:#d97706}
+.score-note{margin-top:10px}
+.empty{padding:30px 26px;text-align:left;line-height:1.6}

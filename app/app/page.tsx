@@ -3,12 +3,12 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 type Json = Record<string, unknown>;
 const personas = [
-  ["sample-a", "Sample history A", "30 days of Python work"],
-  ["sample-b", "Sample history B", "30 days of Python work"],
-  ["sample-c", "Sample history C", "30 days of Python work"],
-  ["sample-d", "Sample history D", "30 days of Python work"],
-  ["sample-e", "Sample history E", "30 days of Python work"],
-  ["sample-f", "Sample history F", "30 days of Python work"],
+  ["sample-a", "Sample history A", "Python · steady morning practice"],
+  ["sample-b", "Sample history B", "Python · evening sessions"],
+  ["sample-c", "Sample history C", "Python · short daily sessions"],
+  ["sample-d", "Sample history D", "Python · long weekend sessions"],
+  ["sample-e", "Sample history E", "Python · irregular schedule"],
+  ["sample-f", "Sample history F", "Python · mixed sources"],
 ] as const;
 const reasonText = (code: string) => ({
   activity_pattern_compression: "Same pattern repeated every day",
@@ -70,6 +70,7 @@ export default function Home() {
   const [error, setError] = useState<{ message: string; scope: string } | null>(null);
   const [notice, setNotice] = useState("");
   const [consent, setConsent] = useState(false);
+  const [scoreNote, setScoreNote] = useState("");
 
   useEffect(() => { api("/api/status", "").then(setStatus).catch(() => setStatus(null)); }, []);
   useEffect(() => { api("/api/session", "").then((d) => setTokens((t) => ({ ...t, student: text(d.student), verifier: text(d.verifier) }))).catch(() => setError({ message: "We could not start your session. Please refresh the page.", scope: "global" })); }, []);
@@ -86,6 +87,12 @@ export default function Home() {
     finally { setBusy(""); }
   }
   function switchTab(id: string) { setTab(id); setError(null); setNotice(""); }
+  function selectPersona(id: string) {
+    if (id === persona) return;
+    setPersona(id); setRun(null); setChallenge(null); setExplanation("");
+    setCredentialId(""); setIdentityToken(""); setDisclosureToken(""); setVerify(null);
+    setScoreNote(""); setError(null); setNotice("");
+  }
   const errorBox = (scope: string) => error?.scope === scope ? (
     <div className="notice bad" role="alert"><span>{error.message}</span>
       <button type="button" className="notice-close" aria-label="Dismiss message" onClick={() => setError(null)}>×</button></div>
@@ -108,7 +115,7 @@ export default function Home() {
   async function start() {
     if (!tokens.student) throw new Error("Your session is still starting. Try again in a moment.");
     const data = await api("/api/verification/start", tokens.student, { method: "POST", body: JSON.stringify({ personaId: persona, consent }) });
-    setRun(data); rememberReviewCase(data); setChallenge(obj(data.challenge).token ? obj(data.challenge) : null); setExplanation("");
+    setScoreNote(""); setRun(data); rememberReviewCase(data); setChallenge(obj(data.challenge).token ? obj(data.challenge) : null); setExplanation("");
     setNotice(data.outcome === "challenge_required" ? "Your work looks consistent. One quick check remains." : data.outcome === "human_review" ? "A person will review this. You have not been rejected." : `Result: ${text(data.outcome).replaceAll("_", " ")}.`);
   }
   async function submitChallenge() {
@@ -118,7 +125,12 @@ export default function Home() {
     const submission: Json = { operation: op, explanation: explanation.trim() };
     if (op === "sum_values_above_threshold") submission.threshold = 0;
     else { submission.lower = 0; submission.upper = 5; }
+    const beforeScore = obj(obj(run.metrics).skillEvidence).aggregateScore;
     const data = await api("/api/challenge/submit", tokens.student, { method: "POST", body: JSON.stringify({ token: challenge.token, verificationId: run.verificationId, submission }) });
+    const afterScore = obj(obj(data.metrics).skillEvidence).aggregateScore;
+    if (typeof beforeScore === "number" && typeof afterScore === "number" && Math.round(beforeScore * 100) !== Math.round(afterScore * 100)) {
+      setScoreNote(`Your work score moved from ${pct(beforeScore)} to ${pct(afterScore)} because the quick check is now included.`);
+    }
     rememberReviewCase(data);
     setRun({ ...run, outcome: data.finalDecision, trace: data.trace, credential: data.credential, metrics: obj(data.metrics).skillEvidence ? data.metrics : run.metrics });
     if (obj(data.challenge).token) { setChallenge(obj(data.challenge)); setExplanation(""); setNotice("That answer was unclear, so here is a different task. No card has been issued yet."); }
@@ -146,7 +158,7 @@ export default function Home() {
     if (tokens.verifier) setVerify(await api(`/api/credential/verify?${q}`, tokens.verifier));
   }
 
-  const step = obj(run?.credential).id ? 4 : challenge ? 2 : run ? 1 : 0;
+  const step = obj(run?.credential).id ? 3 : challenge ? 1 : run ? 1 : 0;
   const metricsObj = obj(run?.metrics), skill = obj(metricsObj.skillEvidence), confidence = obj(metricsObj.evidenceConfidence), integrity = obj(run?.integrity);
   const parameters = arr(skill.parameters), trace = arr(run?.trace), evidence = arr(run?.evidence);
   const maxTasks = Math.max(1, ...evidence.map((e) => Number(e.tasks) || 0));
@@ -178,7 +190,7 @@ export default function Home() {
         <h1>Show your work.<br />Get a proof card <em>employers can trust.</em></h1>
         <p>Connect your work, answer one quick check, and share a proof card employers can check in under a minute.</p>
         <ol className="steps" aria-label="How it works">
-          {["Connect your work", "We check it", "One quick challenge", "Share your proof card"].map((label, i) =>
+          {["Share your work", "Do one quick check", "Get your proof card"].map((label, i) =>
             <li key={label} className={step > i ? "done" : step === i ? "current" : ""}><span>{step > i ? "✓" : i + 1}</span>{label}</li>)}
         </ol></section>}
       {errorBox("global")}
@@ -188,33 +200,34 @@ export default function Home() {
         <section className="panel" aria-labelledby="start-h"><h2 id="start-h">Connect your work</h2>
           <p className="sub">Pick a sample work history to see how verification works. In the full product this connects to your real work tools.</p>
           <div className="personas">{personas.map(([id, label, desc]) =>
-            <button key={id} className="persona" aria-pressed={persona === id} onClick={() => setPersona(id)}><b>{label}</b><span>{desc}</span></button>)}</div>
+            <button key={id} className="persona" aria-pressed={persona === id} onClick={() => selectPersona(id)}><span className="persona-letter" aria-hidden="true">{label.slice(-1)}</span><span className="persona-copy"><b>{label}</b><span>{desc}</span></span></button>)}</div>
           <label className="consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> I agree to share this work history for verification. My name stays hidden until I choose to reveal it.</label>
           <button className="btn big" disabled={!!busy || !tokens.student || !consent} onClick={() => act("start", start)}>{busy === "start" ? <><span className="spinner" />Checking your work…</> : "Start verification"}</button>
           <p className="hint">Takes about a minute. Nothing is shared without your permission.</p>
         </section>
         <div>
-          {!run && <div className="empty"><b>Your result will appear here</b>Start verification to see your work summary, trust checks, and proof card.</div>}
+          {!run && <div className="empty"><b>Your result will appear here</b>Pick a sample history, tick the consent box, and start. You will see your work summary, trust checks, and proof card on this side.</div>}
           {run && <>
             <section className="panel"><h2>Your work summary</h2>
               <p className="sub"><b>{text(obj(run.persona).displayName)}</b> · {text(obj(run.persona).skill)}<br />{text(obj(run.persona).story)}</p><p className="sub"><span className="outcome">{statusText(run.outcome)}</span></p>
               <div className="kpis">
                 <div className="kpi"><small>Your work</small><strong>{pct(skill.aggregateScore)}</strong><span>Based on your activity</span></div>
-                <div className="kpi blue"><small>Confidence</small><strong>{pct(confidence.score)}</strong><span>{text(confidence.band)} confidence</span></div>
-                <div className={`kpi ${text(integrity.risk) === "low" ? "" : text(integrity.risk) === "high" ? "red" : "amber"}`}><small>Trust check</small><strong>{trustText(integrity.risk)}</strong><span>{Array.isArray(integrity.reasonCodes) && integrity.reasonCodes.length ? (integrity.reasonCodes as string[]).map(reasonText).join(" · ") : "No concerns found"}</span></div>
+                <div className="kpi blue"><small>Confidence</small><strong>{pct(confidence.score)}</strong><span>{run.outcome === "human_review" ? "How complete the records are" : `${text(confidence.band)} confidence`}</span></div>
+                <div className={`kpi kpi-trust ${text(integrity.risk) === "low" ? "" : text(integrity.risk) === "high" ? "red" : "amber"}`}><small>Trust check</small><strong>{trustText(integrity.risk)}</strong><span>{Array.isArray(integrity.reasonCodes) && integrity.reasonCodes.length ? (integrity.reasonCodes as string[]).map(reasonText).join(" · ") : "No concerns found"}</span></div>
               </div>
+              {scoreNote && <p className="hint score-note">{scoreNote}</p>}
               <h3>Your activity over time</h3>
               <p className="sub">{evidence.filter((e) => Number(e.tasks) > 0).length} active days · {evidence.reduce((n, e) => n + (Number(e.tasks) || 0), 0)} tasks finished · {evidence.reduce((n, e) => n + (Number(e.hours) || 0), 0)} hours of work. Each bar is one day; taller means more tasks finished.</p>
               <div className="chart">
                 <div className="timeline" role="img" aria-label={`${evidence.length} days of activity`} >
-                  {evidence.map((e, i) => <i key={i} className={Number(e.tasks) > 0 ? "active" : ""} style={{ height: `${Math.max(4, (Number(e.tasks) / maxTasks) * 100)}%`, animationDelay: `${i * 22}ms` }} title={`${text(e.date)}: ${text(e.tasks)} tasks, ${text(e.hours)} hours`} />)}
+                  {evidence.map((e, i) => <i key={i} className={Number(e.tasks) > 0 ? "active" : ""} style={{ height: `${Math.max(4, (Number(e.tasks) / maxTasks) * 100)}%`, animationDelay: `${i * 22}ms` }} title={`${fmtDate(e.date)}: ${text(e.tasks)} tasks, ${text(e.hours)} hours`} />)}
                 </div>
                 <div className="chart-axis"><span>{fmtDate(evidence[0]?.date)}</span><span>{evidence.length} days</span><span>{fmtDate(evidence[evidence.length - 1]?.date)}</span></div>
               </div>
               <h3>How your work was assessed</h3>
               <table><thead><tr><th>Area</th><th>Score</th><th>What it affects</th></tr></thead>
                 <tbody>{parameters.map((p) => { const notYet = text(p.parameter) === "live_challenge" && !obj(run.credential).id && Number(p.score) === 0; return <tr key={text(p.parameter)}><td>{areaText(p.parameter)}</td>
-                  <td className="score-cell">{notYet ? <span className="badge grey">Not yet</span> : <><div className="bar"><i className={Number(p.score) >= 0.7 ? "" : Number(p.score) >= 0.45 ? "mid" : "low"} style={{ "--w": pct(p.score) } as CSSProperties} /></div>{pct(p.score)}</>}</td>
+                  <td className="score-cell">{notYet ? <span className="badge grey">Not yet</span> : <><div className="bar"><i className={Number(p.score) >= 0.45 ? "" : Number(p.score) >= 0.3 ? "mid" : "low"} style={{ "--w": pct(p.score) } as CSSProperties} /></div>{pct(p.score)}</>}</td>
                   <td>{p.contributesToSkillEvidence ? <span className="badge">Your work score</span> : <span className="badge grey">Confidence only</span>}</td></tr>; })}</tbody></table>
             </section>
             {challenge && <section className="panel" aria-labelledby="ch-h"><div className="row between"><h2 id="ch-h">One quick check</h2>
@@ -243,7 +256,7 @@ export default function Home() {
                 <button className="btn secondary" disabled={!!busy} onClick={() => { if (window.confirm("Revoke this card? Employers will see it as no longer valid.")) act("revoke", async () => { await api("/api/credential/revoke", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, ...(identityToken ? { identityToken } : {}) }) }); setNotice("This card has been revoked. Employers will see it as no longer valid."); }); }}>Revoke card</button></div>
             </section>}
             <section className="panel"><details className="access"><summary>How this decision was made</summary><p className="sub">Every check behind your result, in order.</p>
-              <ol className="trace">{trace.map((t, i) => <li key={text(t.id)} style={{ animationDelay: `${i * 90}ms` }}><time>{new Date(text(t.occurredAt)).toLocaleTimeString()}</time>
+              <ol className="trace">{trace.map((t, i) => <li key={text(t.id)} style={{ animationDelay: `${i * 90}ms` }}><time>{new Date(text(t.occurredAt)).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</time>
                 <div><b>{traceText(t).title}</b>
                   <p>{traceText(t).body}</p></div></li>)}</ol></details>
             </section>

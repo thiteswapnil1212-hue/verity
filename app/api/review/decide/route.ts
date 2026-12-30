@@ -36,7 +36,7 @@ export async function POST(request: Request): Promise<Response> {
     apiState.credentials.set(issued.id, issued);
     apiState.credentialOwners.set(issued.id, "student-demo");
     apiState.identities.set(issued.pseudonymousSubject, { pseudonymousSubject: issued.pseudonymousSubject, displayName });
-    const identityToken = await signStatelessToken({ kind: "identity_claim", pseudonymousSubject: issued.pseudonymousSubject, displayName, owner: "student-demo", credentialId: issued.id });
+    const identityToken = await signStatelessToken({ kind: "identity_claim", expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString(), pseudonymousSubject: issued.pseudonymousSubject, displayName, owner: "student-demo", credentialId: issued.id });
     await recordCredential(issued, "student-demo", displayName);
     credential = { id: await encodeCredentialToken(issued), credentialId: issued.id, signature: issued.signature, identityToken };
   }

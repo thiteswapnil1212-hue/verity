@@ -230,7 +230,8 @@ export default function Home() {
 </dl>
               <div className="row"><button className="btn" onClick={() => act("copy", async () => { await navigator.clipboard.writeText(text(obj(run.credential).id)); setNotice("Proof card code copied. Share it with an employer."); })}>Copy share code</button>
                 <button className="btn secondary" onClick={() => setTab("employer")}>See employer view</button>
-                <button className="btn secondary" disabled={!!busy} onClick={() => { if (window.confirm("Share your name with this one employer for 24 hours?")) act("grant", grant); }}>Reveal my name</button></div>
+                <button className="btn secondary" disabled={!!busy} onClick={() => { if (window.confirm("Share your name with this one employer for 24 hours?")) act("grant", grant); }}>Reveal my name</button>
+                <button className="btn secondary" disabled={!!busy} onClick={() => { if (window.confirm("Revoke this card? Employers will see it as no longer valid.")) act("revoke", async () => { await api("/api/credential/revoke", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, ...(identityToken ? { identityToken } : {}) }) }); setNotice("This card has been revoked. Employers will see it as no longer valid."); }); }}>Revoke card</button></div>
             </section>}
             <section className="panel"><details className="access"><summary>How this decision was made</summary><p className="sub">Every check behind your result, in order.</p>
               <ol className="trace">{trace.map((t, i) => <li key={text(t.id)} style={{ animationDelay: `${i * 90}ms` }}><time>{new Date(text(t.occurredAt)).toLocaleTimeString()}</time>
@@ -248,7 +249,7 @@ export default function Home() {
         <div className="row"><button className="btn" disabled={!!busy} onClick={() => act("verify", () => loadVerify(false))}>Verify card</button></div>
         <p className="hint">The candidate's name appears only if they chose to share it with you.</p>
         {verify && <div style={{ marginTop: 20 }}>
-          <div className={`notice ${verify.valid ? "ok" : "bad"}`}><b>{verify.valid ? "This card is genuine and unchanged." : "This card could not be verified — it may have been edited."}</b></div>
+          <div className={`notice ${verify.valid ? "ok" : "bad"}`}><b>{verify.valid ? "This card is genuine and unchanged." : text(verify.reason) === "revoked" ? "This card has been revoked by its owner." : "This card could not be verified — it may have been edited."}</b></div>
           <dl className="dl">
             <dt>Skill</dt><dd>{text(obj(verify.credential).skill)}</dd>
             <dt>Work period</dt><dd>{fmtDate(obj(obj(verify.credential).evidencePeriod).start)} to {fmtDate(obj(obj(verify.credential).evidencePeriod).end)}</dd>

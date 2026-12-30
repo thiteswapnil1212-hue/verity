@@ -1,7 +1,7 @@
 import { CredentialQuerySchema, apiState, auth, errorResponse, json, rateLimit, tooMany } from "../../../../lib/api.ts";
 import { seedDemoCredential } from "../../../../lib/api.ts";
 import { credentialSummary, decodeCredentialToken, verifyCredential, discloseIdentity, verifyStatelessToken } from "../../../../lib/credential.ts";
-import { findCredential, findGrantDisplayName, recordAudit } from "../../../../lib/db.ts";
+import { credentialRevoked, findCredential, findGrantDisplayName, grantRevoked, recordAudit } from "../../../../lib/db.ts";
 export async function GET(request: Request): Promise<Response> {
   const verifier = auth(request, "verifier"); if (!verifier) return errorResponse(401, "unauthorized", "Verifier authorization required.");
   if (!(await rateLimit(request, "credential-verify", 120))) return tooMany();
@@ -10,7 +10,8 @@ export async function GET(request: Request): Promise<Response> {
   // Stateless first: a signed credential token verifies on any instance.
   const credential = await decodeCredentialToken(query.data.credentialId) ?? await findCredential(query.data.credentialId) ?? apiState.credentials.get(query.data.credentialId);
   if (!credential) return errorResponse(404, "not_found", "Credential not found.");
-  const checked = await verifyCredential(credential, new Date());
+  const revoked = apiState.revokedCredentials.has(credential.id) || await credentialRevoked(credential.id);
+  const checked = await verifyCredential(credential, new Date(), revoked ? "revoked" : "active");
   const credentialFields = ["id", "issuer", "pseudonymousSubject", "skill", "evidencePeriod", "confidence", "integrityStatus", "issuedAt", "expiresAt", "version"];
   const response: Record<string, unknown> = {
     synthetic: true,
@@ -25,7 +26,7 @@ export async function GET(request: Request): Promise<Response> {
     const grantPayload = query.data.disclosureToken
       ? await verifyStatelessToken(query.data.disclosureToken, "disclosure_grant")
       : undefined;
-    if (grantPayload && checked.valid
+    if (grantPayload && checked.valid && !(await grantRevoked(credential.pseudonymousSubject, query.data.verifierId))
       && grantPayload.pseudonymousSubject === credential.pseudonymousSubject
       && grantPayload.verifierId === query.data.verifierId
       && typeof grantPayload.displayName === "string") {

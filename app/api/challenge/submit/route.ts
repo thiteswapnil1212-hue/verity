@@ -93,7 +93,7 @@ export async function POST(request: Request): Promise<Response> {
       apiState.identities.set(issued.pseudonymousSubject, { pseudonymousSubject: issued.pseudonymousSubject, displayName: row.displayName });
       // Self-contained signed credential token: any instance can verify it.
       // Identity is a separate signed claim held by the student only.
-      const identityToken = await signStatelessToken({ kind: "identity_claim", pseudonymousSubject: issued.pseudonymousSubject, displayName: row.displayName, owner: subject, credentialId: issued.id });
+      const identityToken = await signStatelessToken({ kind: "identity_claim", expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString(), pseudonymousSubject: issued.pseudonymousSubject, displayName: row.displayName, owner: subject, credentialId: issued.id });
       await recordCredential(issued, subject, row.displayName);
       credential = { id: await encodeCredentialToken(issued), credentialId: issued.id, signature: issued.signature, identityToken, skill: issued.skill, evidencePeriod: issued.evidencePeriod, confidence: issued.confidence, integrityStatus: issued.integrityStatus, issuedAt: issued.issuedAt, expiresAt: issued.expiresAt, issuer: issued.issuer };
       row.credentialId = issued.id;

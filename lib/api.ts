@@ -5,9 +5,9 @@ import { createChallengeAttemptStore, type ChallengeAttemptStore } from "./chall
 import type { Credential, IdentityClaim, IdentityDisclosureGrant, TraceEvent } from "./contracts.ts";
 
 export type VerificationRow = { id: string; subject: string; persona: string; displayName: string; outcome: string; trace: TraceEvent[]; credentialId?: string; reasons: string[]; evidenceReferences: string[] };
-export type ApiState = { challenges: ChallengeAttemptStore; verifications: Map<string, VerificationRow>; credentials: Map<string, Credential>; identities: Map<string, IdentityClaim>; grants: Map<string, IdentityDisclosureGrant>; credentialOwners: Map<string, string>; challengeRetryCounts: Map<string, number>; tokenVerification: Map<string, string>; consumedChallengeTokens: Set<string>; seeded: boolean };
+export type ApiState = { challenges: ChallengeAttemptStore; verifications: Map<string, VerificationRow>; credentials: Map<string, Credential>; identities: Map<string, IdentityClaim>; grants: Map<string, IdentityDisclosureGrant>; credentialOwners: Map<string, string>; challengeRetryCounts: Map<string, number>; tokenVerification: Map<string, string>; consumedChallengeTokens: Set<string>; revokedCredentials: Set<string>; seeded: boolean };
 const globalState = globalThis as typeof globalThis & { __verityApiState?: ApiState };
-export const apiState: ApiState = globalState.__verityApiState ??= { challenges: createChallengeAttemptStore(), verifications: new Map(), credentials: new Map(), identities: new Map(), grants: new Map(), credentialOwners: new Map(), challengeRetryCounts: new Map(), tokenVerification: new Map(), consumedChallengeTokens: new Set(), seeded: false };
+export const apiState: ApiState = globalState.__verityApiState ??= { challenges: createChallengeAttemptStore(), verifications: new Map(), credentials: new Map(), identities: new Map(), grants: new Map(), credentialOwners: new Map(), challengeRetryCounts: new Map(), tokenVerification: new Map(), consumedChallengeTokens: new Set(), revokedCredentials: new Set(), seeded: false };
 
 const runtime = globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } };
 

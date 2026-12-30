@@ -45,7 +45,7 @@ test("blind credential verify omits identity; valid grant enables identity discl
   assert.ok(credential);
   const blind = await verifyCredential(new Request(`http://localhost/api/credential/verify?credentialId=${credential.id}`, { headers: auth(process.env.VERITY_VERIFIER_TOKEN) }));
   assert.equal("identity" in await blind.json(), false);
-  const grant = await createGrant(request("/api/disclosure/grant", "POST", { credentialId: credential.id, verifierId: "viewer-1", expiresAt: "2030-01-01T00:00:00.000Z" }, process.env.VERITY_STUDENT_TOKEN));
+  const grant = await createGrant(request("/api/disclosure/grant", "POST", { credentialId: credential.id, verifierId: "viewer-1", expiresAt: new Date(Date.now() + 86400000).toISOString() }, process.env.VERITY_STUDENT_TOKEN));
   assert.equal(grant.status, 200);
   const disclosed = await verifyCredential(new Request(`http://localhost/api/credential/verify?credentialId=${credential.id}&discloseIdentity=true&verifierId=viewer-1`, { headers: auth(process.env.VERITY_VERIFIER_TOKEN) }));
   assert.equal((await disclosed.json()).identity.displayName, "Aarav Sharma (sample)");
@@ -146,7 +146,7 @@ test("challenge retry returns a new attempt and issues no credential", async () 
   assert.equal(secondBody.finalDecision, "issue");
   assert.ok(secondBody.credential.id);
   // Issued credential identity can be disclosed by its owner.
-  const grant = await createGrant(request("/api/disclosure/grant", "POST", { credentialId: secondBody.credential.id, verifierId: "viewer-2", expiresAt: "2030-01-01T00:00:00.000Z", identityToken: secondBody.credential.identityToken }, process.env.VERITY_STUDENT_TOKEN));
+  const grant = await createGrant(request("/api/disclosure/grant", "POST", { credentialId: secondBody.credential.id, verifierId: "viewer-2", expiresAt: new Date(Date.now() + 86400000).toISOString(), identityToken: secondBody.credential.identityToken }, process.env.VERITY_STUDENT_TOKEN));
   assert.equal(grant.status, 200);
   const grantBody = await grant.json();
   assert.ok(grantBody.disclosureToken);

@@ -7,6 +7,7 @@ export async function POST(request: Request): Promise<Response> {
   const subject = auth(request, "student"); if (!subject) return errorResponse(401, "unauthorized", "Student authorization required.");
   const parsed = await readJson(request, GrantSchema); if ("response" in parsed) return parsed.response;
   if (Date.parse(parsed.value.expiresAt) <= Date.now()) return errorResponse(400, "invalid_input", "Grant expiry must be in the future.");
+  if (Date.parse(parsed.value.expiresAt) > Date.now() + 7 * 86_400_000) return errorResponse(400, "invalid_input", "Name sharing can last at most 7 days.");
   await seedDemoCredential();
   const credential = await decodeCredentialToken(parsed.value.credentialId) ?? await findCredential(parsed.value.credentialId) ?? apiState.credentials.get(parsed.value.credentialId);
   if (!credential) return errorResponse(404, "not_found", "Credential not found.");

@@ -187,7 +187,7 @@ test("demo sessions authorize student and employer but never reviewer", async ()
   const student = makeDemoSession("student");
   const verifier = makeDemoSession("verifier");
   assert.ok(student && verifier);
-  assert.equal(roleAuth(request("/api/verification/start", "POST", {}, student), "student"), "student-demo");
+  assert.ok(roleAuth(request("/api/verification/start", "POST", {}, student), "student")?.startsWith("student-"));
   assert.equal(roleAuth(request("/api/credential/verify", "GET", undefined, verifier), "verifier"), "verifier-demo");
   assert.equal(roleAuth(request("/api/review/queue", "GET", undefined, student), "reviewer"), undefined);
   assert.equal(roleAuth(request("/api/verification/start", "POST", {}, verifier), "student"), undefined);

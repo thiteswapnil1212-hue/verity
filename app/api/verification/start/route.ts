@@ -3,7 +3,7 @@ import { SYNTHETIC_PERSONAS } from "../../../../lib/data.ts";
 import { calculateMetrics } from "../../../../lib/metrics.ts";
 import { assessIntegrity } from "../../../../lib/integrity.ts";
 import { runVerification } from "../../../../lib/graph.ts";
-import { apiState, auth, errorResponse, json, makeReviewCaseToken, readJson } from "../../../../lib/api.ts";
+import { apiState, auth, errorResponse, json, makeReviewCaseToken, rateLimit, readJson, tooMany } from "../../../../lib/api.ts";
 import { signStatelessToken } from "../../../../lib/credential.ts";
 import { CHALLENGE_ID, visibleChallenge } from "../../../../lib/challenge.ts";
 import { recordAudit, recordReviewCase, recordVerification } from "../../../../lib/db.ts";
@@ -17,6 +17,7 @@ export function setVerificationRunnerForTest(testRunner: Runner): void { runner 
 const Body = z.object({ personaId: z.string().min(1) });
 export async function POST(request: Request): Promise<Response> {
   const subject = auth(request, "student"); if (!subject) return errorResponse(401, "unauthorized", "Student authorization required.");
+  if (!(await rateLimit(request, "verification-start", 20))) return tooMany();
   const parsed = await readJson(request, Body); if ("response" in parsed) return parsed.response;
   const persona = SYNTHETIC_PERSONAS.find((entry) => entry.id === parsed.value.personaId); if (!persona) return errorResponse(404, "not_found", "Synthetic persona not found.");
   const id = crypto.randomUUID();

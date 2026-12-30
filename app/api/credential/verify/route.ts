@@ -1,9 +1,10 @@
-import { CredentialQuerySchema, apiState, auth, errorResponse, json } from "../../../../lib/api.ts";
+import { CredentialQuerySchema, apiState, auth, errorResponse, json, rateLimit, tooMany } from "../../../../lib/api.ts";
 import { seedDemoCredential } from "../../../../lib/api.ts";
 import { credentialSummary, decodeCredentialToken, verifyCredential, discloseIdentity, verifyStatelessToken } from "../../../../lib/credential.ts";
 import { findCredential, findGrantDisplayName, recordAudit } from "../../../../lib/db.ts";
 export async function GET(request: Request): Promise<Response> {
   const verifier = auth(request, "verifier"); if (!verifier) return errorResponse(401, "unauthorized", "Verifier authorization required.");
+  if (!(await rateLimit(request, "credential-verify", 120))) return tooMany();
   const query = CredentialQuerySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams)); if (!query.success) return errorResponse(400, "invalid_input", "Credential query is invalid.");
   await seedDemoCredential();
   // Stateless first: a signed credential token verifies on any instance.

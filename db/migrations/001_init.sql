@@ -81,3 +81,10 @@ CREATE INDEX IF NOT EXISTS idx_verifications_subject ON verifications(subject);
 CREATE INDEX IF NOT EXISTS idx_credentials_subject ON credentials(pseudonymous_subject);
 CREATE INDEX IF NOT EXISTS idx_review_cases_status ON review_cases(status);
 CREATE INDEX IF NOT EXISTS idx_audit_events_subject ON audit_events(subject);
+
+CREATE TABLE IF NOT EXISTS rate_limits (
+  bucket TEXT PRIMARY KEY, window_start TIMESTAMPTZ NOT NULL DEFAULT now(), hits INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS consumed_tokens (
+  token_hash TEXT PRIMARY KEY, consumed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

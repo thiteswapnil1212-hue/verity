@@ -24,30 +24,31 @@ function sessionSecret(): string | undefined {
 export function makeDemoSession(role: "student" | "verifier"): string | undefined {
   const secret = sessionSecret();
   if (!secret) return undefined;
-  const body = Buffer.from(JSON.stringify({ role, exp: Date.now() + 2 * 60 * 60 * 1000 })).toString("base64url");
+  const body = Buffer.from(JSON.stringify({ role, sub: `${role}-${crypto.randomUUID()}`, exp: Date.now() + 2 * 60 * 60 * 1000 })).toString("base64url");
   const signature = createHmac("sha256", secret).update(`demo-session.${body}`).digest("base64url");
   return `demo.${body}.${signature}`;
 }
 
-function validDemoSession(provided: string | undefined, role: string): boolean {
+function validDemoSession(provided: string | undefined, role: string): string | undefined {
   const secret = sessionSecret();
-  if (!secret || !provided?.startsWith("demo.")) return false;
+  if (!secret || !provided?.startsWith("demo.")) return undefined;
   const [, body, signature] = provided.split(".");
-  if (!body || !signature) return false;
+  if (!body || !signature) return undefined;
   const expected = createHmac("sha256", secret).update(`demo-session.${body}`).digest("base64url");
   const a = Buffer.from(signature), b = Buffer.from(expected);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return false;
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return undefined;
   try {
-    const payload = JSON.parse(Buffer.from(body, "base64url").toString()) as { role?: string; exp?: number };
-    return payload.role === role && typeof payload.exp === "number" && payload.exp > Date.now();
-  } catch { return false; }
+    const payload = JSON.parse(Buffer.from(body, "base64url").toString()) as { role?: string; sub?: string; exp?: number };
+    if (payload.role !== role || typeof payload.exp !== "number" || payload.exp <= Date.now()) return undefined;
+    return typeof payload.sub === "string" && payload.sub.startsWith(`${role}-`) ? payload.sub : `${role}-demo`;
+  } catch { return undefined; }
 }
 
 export function auth(request: Request, role: "student" | "reviewer" | "verifier"): string | undefined {
   const token = runtime.process?.env?.[role === "student" ? "VERITY_STUDENT_TOKEN" : role === "reviewer" ? "VERITY_REVIEWER_TOKEN" : "VERITY_VERIFIER_TOKEN"];
   const provided = request.headers.get("authorization")?.replace(/^Bearer\s+/u, "");
-  if (token && provided === token) return `${role}-demo`;
-  if (role !== "reviewer" && validDemoSession(provided, role)) return `${role}-demo`;
+  if (token && provided && provided.length === token.length && timingSafeEqual(Buffer.from(provided), Buffer.from(token))) return `${role}-demo`;
+  if (role !== "reviewer") { const sub = validDemoSession(provided, role); if (sub) return sub; }
   return undefined;
 }
 
@@ -123,4 +124,31 @@ export async function seededReviewCases(): Promise<Array<ReviewCase & { caseToke
     cases.push({ ...reviewCase, caseToken: await makeReviewCaseToken(reviewCase) });
   }
   return cases;
+}
+
+// --- Rate limiting -----------------------------------------------------------
+// Per-IP fixed windows. PostgreSQL-backed when configured (shared across
+// serverless instances), in-memory otherwise. Protects the free LLM quota
+// from a script looping verification starts.
+const rateBuckets = new Map<string, { start: number; hits: number }>();
+export function clientIp(request: Request): string {
+  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
+    || request.headers.get("x-real-ip") || "local";
+}
+export async function rateLimit(request: Request, action: string, limit: number, windowSeconds = 3600): Promise<boolean> {
+  const bucket = `${action}:${clientIp(request)}`;
+  const { consumeRateLimitDb } = await import("./db.ts");
+  const dbResult = await consumeRateLimitDb(bucket, limit, windowSeconds).catch(() => undefined);
+  if (dbResult !== undefined) return dbResult;
+  const now = Date.now();
+  const entry = rateBuckets.get(bucket);
+  if (!entry || now - entry.start >= windowSeconds * 1000) {
+    rateBuckets.set(bucket, { start: now, hits: 1 });
+    return true;
+  }
+  entry.hits += 1;
+  return entry.hits <= limit;
+}
+export function tooMany(): Response {
+  return errorResponse(429, "rate_limited", "Too many requests. Please wait a little and try again.");
 }

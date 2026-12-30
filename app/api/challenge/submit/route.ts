@@ -1,4 +1,4 @@
-import { apiState, auth, errorResponse, json, makeReviewCaseToken, readJson } from "../../../../lib/api.ts";
+import { apiState, auth, errorResponse, json, makeReviewCaseToken, rateLimit, readJson, tooMany } from "../../../../lib/api.ts";
 import { ChallengeSubmitSchema } from "../../../../lib/api.ts";
 import { CHALLENGE_VARIANT_IDS, evaluateChallengeAttempt, evaluateChallengeSubmission, visibleChallenge } from "../../../../lib/challenge.ts";
 import { resumeVerification, runVerification } from "../../../../lib/graph.ts";
@@ -24,6 +24,7 @@ async function freshAssessment(verificationId: string, personaId: string, score:
 
 export async function POST(request: Request): Promise<Response> {
   const subject = auth(request, "student"); if (!subject) return errorResponse(401, "unauthorized", "Student authorization required.");
+  if (!(await rateLimit(request, "challenge-submit", 30))) return tooMany();
   const parsed = await readJson(request, ChallengeSubmitSchema); if ("response" in parsed) return parsed.response;
 
   // Signed attempt tokens verify on any instance; legacy in-memory attempts

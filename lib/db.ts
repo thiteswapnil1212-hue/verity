@@ -90,6 +90,13 @@ CREATE INDEX IF NOT EXISTS idx_verifications_subject ON verifications(subject);
 CREATE INDEX IF NOT EXISTS idx_credentials_subject ON credentials(pseudonymous_subject);
 CREATE INDEX IF NOT EXISTS idx_review_cases_status ON review_cases(status);
 CREATE INDEX IF NOT EXISTS idx_audit_events_subject ON audit_events(subject);
+CREATE TABLE IF NOT EXISTS rate_limits (
+  bucket TEXT PRIMARY KEY, window_start TIMESTAMPTZ NOT NULL DEFAULT now(), hits INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS consumed_tokens (
+  token_hash TEXT PRIMARY KEY, consumed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE credentials ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ;
 `;
 
 /** Idempotent schema setup, run once per instance. False when no database. */
@@ -254,4 +261,45 @@ export async function recordReviewDecision(verificationId: string, decision: str
     "UPDATE review_cases SET decision = $2, status = $3, updated_at = now() WHERE verification_id = $1",
     [verificationId, decision, status],
   );
+}
+
+/** Cross-instance rate limit when PostgreSQL is configured. Returns
+ *  undefined when no database, so callers fall back to memory. */
+export async function consumeRateLimitDb(bucket: string, limit: number, windowSeconds: number): Promise<boolean | undefined> {
+  const rows = await query<{ hits: number }>(
+    `INSERT INTO rate_limits (bucket, window_start, hits) VALUES ($1, now(), 1)
+     ON CONFLICT (bucket) DO UPDATE SET
+       hits = CASE WHEN rate_limits.window_start < now() - ($2 || ' seconds')::interval THEN 1 ELSE rate_limits.hits + 1 END,
+       window_start = CASE WHEN rate_limits.window_start < now() - ($2 || ' seconds')::interval THEN now() ELSE rate_limits.window_start END
+     RETURNING hits`,
+    [bucket, String(windowSeconds)],
+  );
+  if (!rows) return undefined;
+  return (rows[0]?.hits ?? limit + 1) <= limit;
+}
+
+/** Atomically mark a token consumed across instances. True = first use,
+ *  false = replay, undefined = no database (caller uses memory). */
+export async function consumeTokenDb(tokenHash: string): Promise<boolean | undefined> {
+  const rows = await query<{ token_hash: string }>(
+    "INSERT INTO consumed_tokens (token_hash) VALUES ($1) ON CONFLICT (token_hash) DO NOTHING RETURNING token_hash",
+    [tokenHash],
+  );
+  if (!rows) return undefined;
+  return rows.length > 0;
+}
+
+export async function credentialRevoked(id: string): Promise<boolean> {
+  const rows = await query<{ revoked_at: string | null }>("SELECT revoked_at FROM credentials WHERE id = $1", [id]);
+  return Boolean(rows?.[0]?.revoked_at);
+}
+
+export async function revokeCredentialDb(id: string): Promise<boolean> {
+  return run("UPDATE credentials SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL", [id]);
+}
+
+export async function grantRevoked(subject: string, verifierId: string): Promise<boolean> {
+  const rows = await query<{ revoked_at: string | null }>(
+    "SELECT revoked_at FROM disclosure_grants WHERE pseudonymous_subject = $1 AND verifier_id = $2", [subject, verifierId]);
+  return Boolean(rows?.[0]?.revoked_at);
 }

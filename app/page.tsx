@@ -6,20 +6,17 @@ const Logo = () => (
 
 const timeline = [22,34,28,46,38,52,44,60,48,66,54,72,58,80,64,76,68,88,72,84,78,92,82,96,86,90,98,88,94,100];
 
-const checks = [
-  ["Steady effort", "Work spread over days, not one suspicious burst the night before applying."],
-  ["Real corrections", "Mistakes found and fixed — the pattern real learning leaves behind."],
-  ["Ownership", "A two-minute live task and your own explanation of the work."],
-  ["Honest flags", "Automated, padded, edited or copied patterns go to a person. Never an automatic rejection."],
+const steps = [
+  ["1", "Share your work", "You choose what to share. We never ask for your password."],
+  ["2", "Do one quick check", "A two-minute task. It shows the work is really yours."],
+  ["3", "Get your proof card", "Share it with any employer. They can check it in under a minute."],
 ] as const;
 
 const faqs = [
-  ["Is this an AI detector?", "No. We do not catch AI, and using AI is not treated as cheating. Verity proves sustained work and checks that you understand it."],
-  ["What does the seal prove?", "That the card is genuine and has not been edited, and who issued it. The seal alone is not the skill — the checked work behind the card supports that."],
-  ["Will my name and college be shown?", "No. Employers first see only your verified work. You choose if, when, and to whom to reveal your name."],
-  ["What if my schedule is irregular?", "Irregular work lowers confidence, not your skill score. Uncertain cases go to a person for review — nobody is rejected automatically."],
-  ["How long does it take?", "A few minutes for you, including the short challenge. Under a minute for an employer to verify the card."],
-  ["Is the data real?", "This demonstration uses clearly labelled sample work histories, including a steady worker, an automated profile and an edited record. No real personal data is used."],
+  ["Is this an AI detector?", "No. We do not catch AI. Using AI is not cheating here. We prove you did the work and understand it."],
+  ["Will employers see my name and college?", "Not at first. They see your work first. You share your name only if you want to."],
+  ["What if I study irregularly?", "That is fine. It does not lower your skill. If we are unsure, a person reviews your case. Nobody is rejected automatically."],
+  ["Is this sample data?", "Yes. This demo uses sample work histories. No real personal data is used."],
 ] as const;
 
 export default function Landing() {
@@ -29,8 +26,8 @@ export default function Landing() {
         <a className="lp-brand" href="/" aria-label="Verity home"><Logo /><span>Verity</span></a>
         <nav aria-label="Landing">
           <a href="#how">How it works</a>
-          <a href="#product">Product</a>
-          <a href="#trust">Trust &amp; privacy</a>
+          <a href="#employer">For employers</a>
+          <a href="#privacy">Privacy</a>
           <a href="#faq">FAQ</a>
         </nav>
         <a className="lp-nav-verify" href="/app">Verify a card</a>
@@ -40,9 +37,9 @@ export default function Landing() {
       <main>
         <section className="lp-hero">
           <div className="lp-hero-copy">
-            <p className="lp-eyebrow"><span />Verified skill records</p>
-            <h1>Proof over<br />Profiles.</h1>
-            <p className="lp-lede">A résumé can claim anything. Verity checks the work behind the claim — thirty days of practice, mistakes corrected, one live task — and turns it into a proof card an employer can check in under a minute.</p>
+            <p className="lp-eyebrow"><span />Proof over Profiles</p>
+            <h1>Anyone can claim a skill.<br />We check the work.</h1>
+            <p className="lp-lede">Verity looks at your real practice over time. Then it gives you a proof card. An employer can check that card in under a minute.</p>
             <div className="lp-actions">
               <a className="lp-cta big" href="/app">Start verification</a>
               <a className="lp-cta ghost big" href="#how">See how it works</a>
@@ -54,111 +51,80 @@ export default function Landing() {
             </ul>
           </div>
 
-          <figure className="lp-window" aria-label="Verity product preview with sample data">
-            <figcaption className="lp-window-bar"><i /><i /><i /><span>verity — my verification</span><em>sample data</em></figcaption>
+          <figure className="lp-window" aria-label="Example proof card with sample data">
+            <figcaption className="lp-window-bar"><i /><i /><i /><span>verity — proof card</span><em>sample data</em></figcaption>
             <div className="lp-window-body">
               <div className="lp-window-head">
-                <div><small>PYTHON PROGRAMMING</small><strong>Aarav (sample) — 30 days of work</strong></div>
+                <div><small>PYTHON PROGRAMMING</small><strong>30 days of work</strong></div>
                 <span className="lp-verdict">Proof card issued</span>
               </div>
               <div className="lp-timeline" aria-hidden="true">
                 {timeline.map((h, i) => <i key={i} style={{ height: `${h}%` }} className={i % 5 === 4 ? "dim" : ""} />)}
               </div>
-              <div className="lp-axis"><span>Day 1</span><span>Active days, tasks and corrections</span><span>Day 30</span></div>
+              <div className="lp-axis"><span>Day 1</span><span>Practice, tasks, mistakes fixed</span><span>Day 30</span></div>
               <div className="lp-scores">
-                <div><small>YOUR WORK</small><strong>83%</strong><span>Depth, corrections, live task</span></div>
-                <div><small>CONFIDENCE</small><strong>88%</strong><span>How much work we checked</span></div>
-                <div><small>TRUST CHECK</small><strong>No concerns</strong><span>No automated pattern found</span></div>
+                <div><small>YOUR WORK</small><strong>83%</strong><span>How well you did</span></div>
+                <div><small>CONFIDENCE</small><strong>88%</strong><span>How much we checked</span></div>
+                <div><small>TRUST CHECK</small><strong>No concerns</strong><span>Nothing looks fake</span></div>
               </div>
               <div className="lp-window-foot">
-                <span><b>Name hidden</b> — employer sees the work first</span>
+                <span><b>Name hidden</b> — work first</span>
                 <span className="lp-signed">Checked · genuine and unchanged</span>
               </div>
             </div>
           </figure>
         </section>
 
-        <section className="lp-compare" aria-label="Resume compared with a proof card">
-          <div className="lp-wrap">
-            <div className="lp-compare-grid">
-              <div>
-                <p className="lp-eyebrow dark"><span />The problem</p>
-                <h2>Hiring runs on claims nobody can check.</h2>
-                <p>Marks and college names decide who gets noticed. A student from a lesser-known college who did the work every day for a month looks identical on paper to someone who padded a profile in a weekend.</p>
-              </div>
-              <table className="lp-table">
-                <thead><tr><th scope="col"></th><th scope="col">Résumé</th><th scope="col">Verity card</th></tr></thead>
-                <tbody>
-                  <tr><th scope="row">Skill claim</th><td>Self-reported</td><td>Checked against real work</td></tr>
-                  <tr><th scope="row">Edited later</th><td>Undetectable</td><td>An edited card fails the check</td></tr>
-                  <tr><th scope="row">Name &amp; college</th><td>First thing seen</td><td>Hidden until you reveal</td></tr>
-                  <tr><th scope="row">Time to verify</th><td>Days of screening</td><td>Under a minute</td></tr>
-                </tbody>
-              </table>
+        <section className="lp-compare" aria-label="The problem">
+          <div className="lp-wrap lp-story">
+            <p className="lp-eyebrow dark"><span />The problem</p>
+            <h2>A résumé is only a claim.</h2>
+            <p className="lp-big">Anyone can write “Python — expert”. Nobody can check it quickly. So college name and marks decide who gets noticed. Good students get missed.</p>
+            <div className="lp-versus">
+              <div><h3>Résumé</h3><p>Self-reported. Easy to edit. Name and college seen first.</p></div>
+              <div className="good"><h3>Verity card</h3><p>Checked against real work. An edited card fails. Name hidden until you share it.</p></div>
             </div>
           </div>
         </section>
 
         <section id="how" className="lp-section">
-          <div className="lp-wrap">
-            <p className="lp-eyebrow dark"><span />How it works</p>
-            <h2>Four steps. No exam hall.</h2>
-            <ol className="lp-steps2">
-              <li><span>01</span><div><h3>Connect your work</h3><p>You choose what to share, with clear consent. Verity never asks for your password.</p></div></li>
-              <li><span>02</span><div><h3>We check your work</h3><p>We look at steady effort, mistakes corrected, and anything that looks automated, padded or edited. If something is unclear, a person reviews it.</p></div></li>
-              <li><span>03</span><div><h3>One quick challenge</h3><p>A two-minute task, checked automatically, plus your explanation in your own words. It shows the work is really yours.</p></div></li>
-              <li><span>04</span><div><h3>Share your proof card</h3><p>Employers can check it in under a minute, and see your name only if you choose to share it with them.</p></div></li>
-            </ol>
-          </div>
-        </section>
-
-        <section id="product" className="lp-checks">
-          <div className="lp-wrap">
-            <p className="lp-eyebrow"><span />What gets checked</p>
-            <h2>Skill, confidence and trust — kept separate.</h2>
-            <p className="lp-checks-lede">One hidden score hides everything that matters. Verity reports three different things, and shows its reasons.</p>
-            <div className="lp-checks-grid">
-              {checks.map(([title, body]) => (
-                <article key={title}><h3>{title}</h3><p>{body}</p></article>
+          <div className="lp-wrap lp-story">
+            <p className="lp-eyebrow dark"><span />For students</p>
+            <h2>Three simple steps.</h2>
+            <ol className="lp-steps3">
+              {steps.map(([n, title, body]) => (
+                <li key={n}><span>{n}</span><h3>{title}</h3><p>{body}</p></li>
               ))}
-            </div>
+            </ol>
+            <p className="lp-big">We check steady effort. We check mistakes you fixed. If something looks automated or copied, a person reviews it. You are never rejected automatically.</p>
+            <a className="lp-cta big" href="/app">Start verification</a>
           </div>
         </section>
 
-        <section className="lp-audience">
-          <div className="lp-wrap lp-audience-grid">
-            <article>
-              <p className="lp-eyebrow dark"><span />For students</p>
-              <h2>Your college name should not decide your worth.</h2>
-              <p>Irregular schedule around a job or exams? That lowers confidence, not your skill. Uncertain cases go to a person, with the exact reasons shown.</p>
-              <a className="lp-link" href="/app">Start your verification →</a>
-            </article>
-            <article>
-              <p className="lp-eyebrow dark"><span />For employers</p>
-              <h2>Verify first. See the name after.</h2>
-              <p>Your work, confidence and trust checks side by side, with a plain summary in English and Hindi — including what the record does not prove.</p>
-              <a className="lp-link" href="/app">Verify a proof card →</a>
-            </article>
+        <section id="employer" className="lp-checks">
+          <div className="lp-wrap lp-story">
+            <p className="lp-eyebrow"><span />For employers</p>
+            <h2>See the work first. The name later.</h2>
+            <p className="lp-big light">You see the skill. You see how much work was checked. You see if anything looks fake. The summary is in English and Hindi. Checking a card takes under a minute.</p>
+            <div className="lp-sees">
+              <div><strong>Skill</strong><span>Python programming — 83%</span></div>
+              <div><strong>Work period</strong><span>30 days of practice</span></div>
+              <div><strong>Name</strong><span>Hidden, until the student shares it</span></div>
+            </div>
+            <a className="lp-cta big" href="/app">Verify a card</a>
           </div>
         </section>
 
-        <section id="trust" className="lp-trust2">
-          <div className="lp-wrap">
-            <p className="lp-eyebrow"><span />Trust &amp; privacy</p>
-            <h2>Honest by design, including about itself.</h2>
-            <div className="lp-trust-grid">
-              <div><h3>Consent first</h3><p>Evidence is collected only with permission, and you control what is shared.</p></div>
-              <div><h3>Hidden by default</h3><p>Name and college stay hidden until you reveal them to one specific employer.</p></div>
-              <div><h3>The seal is not the skill</h3><p>The seal shows the card is genuine and unedited. The checked work supports the skill claim.</p></div>
-              <div><h3>People decide hard cases</h3><p>Suspicious is not the same as fake. Flagged cases wait for human review.</p></div>
+        <section id="privacy" className="lp-audience">
+          <div className="lp-wrap lp-story">
+            <p className="lp-eyebrow dark"><span />Privacy</p>
+            <h2>You control what is shared.</h2>
+            <div className="lp-privacy">
+              <div><h3>Your permission first</h3><p>We check only the work you choose to share.</p></div>
+              <div><h3>Name hidden by default</h3><p>Share it with one employer, only when you are ready.</p></div>
+              <div><h3>Honest limits</h3><p>The seal proves the card is genuine. The checked work supports the skill. We say both clearly.</p></div>
             </div>
-            <div className="lp-metrics2">
-              <div><strong>300</strong><span>labelled sample cases tested</span></div>
-              <div><strong>94.4%</strong><span>of flags were correct</span></div>
-              <div><strong>4%</strong><span>genuine work wrongly flagged</span></div>
-              <div><strong>36%</strong><span>sent to human review instead</span></div>
-            </div>
-            <p className="lp-method">Tested on sample cases: irregular schedules, shared devices, automated, inflated, edited and copied work. Copied work is still the hardest to catch, and we publish that instead of a perfect score.</p>
+            <p className="lp-method dark">Tested on 300 sample cases. 94.4% of flags were correct. 4% of genuine work was flagged by mistake. Copied work is still hardest to catch — we publish that, not a perfect score.</p>
           </div>
         </section>
 
@@ -166,8 +132,8 @@ export default function Landing() {
           <div className="lp-wrap lp-faq-grid">
             <div>
               <p className="lp-eyebrow dark"><span />FAQ</p>
-              <h2>Questions, answered plainly.</h2>
-              <p className="lp-faq-side">Still unsure? Open the product and try a sample — it takes a few minutes and uses no real data.</p>
+              <h2>Simple answers.</h2>
+              <p className="lp-faq-side">Want to see it? Try the sample. It takes a few minutes.</p>
               <a className="lp-link" href="/app">Try the sample →</a>
             </div>
             <div>
@@ -193,23 +159,22 @@ export default function Landing() {
         <div className="lp-wrap lp-footer-grid">
           <div>
             <a className="lp-brand" href="/" aria-label="Verity home"><Logo /><span>Verity</span></a>
-            <p>Verified, privacy-first skill records built from real work. We don&apos;t catch AI. We prove hard work.</p>
+            <p>We don&apos;t catch AI. We prove hard work.</p>
           </div>
           <nav aria-label="Product">
             <h3>Product</h3>
             <a href="#how">How it works</a>
-            <a href="#product">What gets checked</a>
+            <a href="#employer">For employers</a>
             <a href="/app">Start verification</a>
-            <a href="/app">Verify a card</a>
           </nav>
           <nav aria-label="Trust">
             <h3>Trust</h3>
-            <a href="#trust">Trust &amp; privacy</a>
+            <a href="#privacy">Privacy</a>
             <a href="#faq">FAQ</a>
-            <a href="#trust">How we test</a>
+            <a href="/app">Verify a card</a>
           </nav>
         </div>
-        <div className="lp-wrap lp-footer-base"><span>Verity · Proof over Profiles</span><span>Sample data for demonstration · No real personal data</span></div>
+        <div className="lp-wrap lp-footer-base"><span>Verity · Proof over Profiles</span><span>Sample data · No real personal data</span></div>
       </footer>
     </div>
   );

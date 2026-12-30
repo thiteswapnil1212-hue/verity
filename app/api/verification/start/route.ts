@@ -6,6 +6,9 @@ import { runVerification } from "../../../../lib/graph.ts";
 import { apiState, auth, errorResponse, json, readJson } from "../../../../lib/api.ts";
 import { CHALLENGE_ID, issueChallengeAttempt, visibleChallenge } from "../../../../lib/challenge.ts";
 import type { VerificationInput } from "../../../../lib/graph.ts";
+// Evidence + integrity agents with provider fallback need more than the
+// default function budget; LLM calls themselves are timeout-bounded.
+export const maxDuration = 60;
 type Runner = (input: VerificationInput, threadId: string) => Promise<Awaited<ReturnType<typeof runVerification>>>;
 let runner: Runner = runVerification;
 export function setVerificationRunnerForTest(testRunner: Runner): void { runner = testRunner; }
@@ -20,7 +23,7 @@ export async function POST(request: Request): Promise<Response> {
   let result: Awaited<ReturnType<typeof runVerification>>;
   try {
     result = await runner({ verificationId: id, sources: [{ id: "synthetic-activity", kind: "activity_record", origin: "synthetic fixture", observedAt: new Date().toISOString(), recordIds: records.map((r) => r.id), synthetic: true }], records: persona.records, integrityRecords: records, requiredSourceKinds: ["activity_record"], evidenceScore: metrics.skillEvidence.aggregateScore ?? 0, evidenceConfidence: metrics.evidenceConfidence.score, explanation: "" }, id);
-  } catch { return errorResponse(503, "verification_unavailable", "Verification could not be started."); }
+  } catch (error) { console.error("verification start failed", error); return errorResponse(503, "verification_unavailable", "Verification could not be started."); }
   const interruptions = (result as unknown as { __interrupt__?: Array<{ value?: { kind?: string } }> }).__interrupt__;
   const challengeRequired = interruptions?.some((item) => item.value?.kind === "challenge_required") ?? false;
   const challenge = visibleChallenge(CHALLENGE_ID);

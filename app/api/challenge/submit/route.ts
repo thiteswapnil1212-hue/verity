@@ -3,6 +3,7 @@ import { ChallengeSubmitSchema } from "../../../../lib/api.ts";
 import { CHALLENGE_VARIANT_IDS, evaluateChallengeAttempt, issueChallengeAttempt, visibleChallenge } from "../../../../lib/challenge.ts";
 import { resumeVerification } from "../../../../lib/graph.ts";
 import { issueCredential } from "../../../../lib/credential.ts";
+export const maxDuration = 60;
 type Resumer = typeof resumeVerification;
 let resumer: Resumer = resumeVerification;
 export function setVerificationResumerForTest(testResumer: Resumer): void { resumer = testResumer; }

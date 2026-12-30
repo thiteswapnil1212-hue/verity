@@ -69,6 +69,7 @@ export default function Home() {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [consent, setConsent] = useState(false);
 
   useEffect(() => { api("/api/status", "").then(setStatus).catch(() => setStatus(null)); }, []);
   useEffect(() => { api("/api/session", "").then((d) => setTokens((t) => ({ ...t, student: text(d.student), verifier: text(d.verifier) }))).catch(() => setError("We could not start your session. Please refresh the page.")); }, []);
@@ -101,7 +102,7 @@ export default function Home() {
   }
   async function start() {
     if (!tokens.student) throw new Error("Your session is still starting. Try again in a moment.");
-    const data = await api("/api/verification/start", tokens.student, { method: "POST", body: JSON.stringify({ personaId: persona }) });
+    const data = await api("/api/verification/start", tokens.student, { method: "POST", body: JSON.stringify({ personaId: persona, consent }) });
     setRun(data); rememberReviewCase(data); setChallenge(obj(data.challenge).token ? obj(data.challenge) : null); setExplanation("");
     setNotice(data.outcome === "challenge_required" ? "Your work looks consistent. One quick check remains." : data.outcome === "human_review" ? "A person will review this. You have not been rejected." : `Result: ${text(data.outcome).replaceAll("_", " ")}.`);
   }
@@ -181,7 +182,8 @@ export default function Home() {
           <p className="sub">Pick a sample work history to see how verification works. In the full product this connects to your real work tools.</p>
           <div className="personas">{personas.map(([id, label, desc]) =>
             <button key={id} className="persona" aria-pressed={persona === id} onClick={() => setPersona(id)}><b>{label}</b><span>{desc}</span></button>)}</div>
-          <button className="btn big" disabled={!!busy || !tokens.student} onClick={() => act("start", start)}>{busy === "start" ? <><span className="spinner" />Checking your work…</> : "Start verification"}</button>
+          <label className="consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> I agree to share this work history for verification. My name stays hidden until I choose to reveal it.</label>
+          <button className="btn big" disabled={!!busy || !tokens.student || !consent} onClick={() => act("start", start)}>{busy === "start" ? <><span className="spinner" />Checking your work…</> : "Start verification"}</button>
           <p className="hint">Takes about a minute. Nothing is shared without your permission.</p>
         </section>
         <div>

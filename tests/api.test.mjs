@@ -97,7 +97,7 @@ test("review decision requires reviewer authorization", async () => {
 test("genuine API flow resumes Captain after challenge and returns signed credential", async () => {
   setVerificationRunnerForTest(async (_input, id) => ({ outcome: null, trace: [], evidenceConfidence: 0.9, integrityRisk: "low", __interrupt__: [{ value: { kind: "challenge_required", verificationId: id } }] }));
   setVerificationResumerForTest(async () => ({ outcome: "issue", trace: [{ id: "trace-final", occurredAt: new Date().toISOString(), actor: "assessment", event: "issue", details: {} }], evidenceConfidence: 0.9, integrityRisk: "low" }));
-  const started = await startVerification(request("/api/verification/start", "POST", { personaId: "sample-a" }, process.env.VERITY_STUDENT_TOKEN));
+  const started = await startVerification(request("/api/verification/start", "POST", { personaId: "sample-a", consent: true }, process.env.VERITY_STUDENT_TOKEN));
   const startBody = await started.json();
   assert.equal(startBody.outcome, "challenge_required");
   assert.ok(startBody.traceId && startBody.challenge.token);
@@ -119,7 +119,7 @@ test("genuine API flow resumes Captain after challenge and returns signed creden
 
 test("scripted API persona reaches human review without challenge issuance", async () => {
   setVerificationRunnerForTest(async () => ({ outcome: "human_review", trace: [], evidenceConfidence: 0.5, integrityRisk: "high" }));
-  const response = await startVerification(request("/api/verification/start", "POST", { personaId: "sample-c" }, process.env.VERITY_STUDENT_TOKEN));
+  const response = await startVerification(request("/api/verification/start", "POST", { personaId: "sample-c", consent: true }, process.env.VERITY_STUDENT_TOKEN));
   const result = await response.json();
   assert.equal(result.outcome, "human_review");
   assert.equal(result.challenge, undefined);
@@ -133,7 +133,7 @@ test("challenge retry returns a new attempt and issues no credential", async () 
     if (resumeCalls === 1) return { outcome: null, trace: [], evidenceConfidence: 0.9, integrityRisk: "low", __interrupt__: [{ value: { kind: "challenge_required" } }] };
     return { outcome: "issue", trace: [], evidenceConfidence: 0.9, integrityRisk: "low" };
   });
-  const started = await startVerification(request("/api/verification/start", "POST", { personaId: "sample-a" }, process.env.VERITY_STUDENT_TOKEN));
+  const started = await startVerification(request("/api/verification/start", "POST", { personaId: "sample-a", consent: true }, process.env.VERITY_STUDENT_TOKEN));
   const startBody = await started.json();
   const first = await submitChallenge(request("/api/challenge/submit", "POST", { token: startBody.challenge.token, verificationId: startBody.verificationId, submission: { operation: "sum_values_above_threshold", threshold: 0, explanation: "positive zero empty negative" } }, process.env.VERITY_STUDENT_TOKEN));
   const firstBody = await first.json();
@@ -176,7 +176,7 @@ test("reviewer queue has seeded synthetic cases and signed case tokens decide st
 
 test("scripted run returns a signed review case token for the queue", async () => {
   setVerificationRunnerForTest(async () => ({ outcome: "human_review", trace: [], evidenceConfidence: 0.5, integrityRisk: "moderate" }));
-  const response = await startVerification(request("/api/verification/start", "POST", { personaId: "sample-c" }, process.env.VERITY_STUDENT_TOKEN));
+  const response = await startVerification(request("/api/verification/start", "POST", { personaId: "sample-c", consent: true }, process.env.VERITY_STUDENT_TOKEN));
   const result = await response.json();
   assert.ok(result.reviewCaseToken);
   const queueResponse = await fetchQueueWithTokens([result.reviewCaseToken]);

@@ -6,7 +6,7 @@ import { runVerification } from "../../../../lib/graph.ts";
 import { apiState, auth, errorResponse, json, makeReviewCaseToken, rateLimit, readJson, tooMany } from "../../../../lib/api.ts";
 import { signStatelessToken } from "../../../../lib/credential.ts";
 import { CHALLENGE_ID, visibleChallenge } from "../../../../lib/challenge.ts";
-import { recordAudit, recordReviewCase, recordVerification } from "../../../../lib/db.ts";
+import { recordAudit, recordConsent, recordReviewCase, recordVerification } from "../../../../lib/db.ts";
 import type { VerificationInput } from "../../../../lib/graph.ts";
 // Evidence + integrity agents with provider fallback need more than the
 // default function budget; LLM calls themselves are timeout-bounded.
@@ -14,12 +14,13 @@ export const maxDuration = 60;
 type Runner = (input: VerificationInput, threadId: string) => Promise<Awaited<ReturnType<typeof runVerification>>>;
 let runner: Runner = runVerification;
 export function setVerificationRunnerForTest(testRunner: Runner): void { runner = testRunner; }
-const Body = z.object({ personaId: z.string().min(1) });
+const Body = z.object({ personaId: z.string().min(1), consent: z.literal(true) });
 export async function POST(request: Request): Promise<Response> {
   const subject = auth(request, "student"); if (!subject) return errorResponse(401, "unauthorized", "Student authorization required.");
   if (!(await rateLimit(request, "verification-start", 20))) return tooMany();
   const parsed = await readJson(request, Body); if ("response" in parsed) return parsed.response;
   const persona = SYNTHETIC_PERSONAS.find((entry) => entry.id === parsed.value.personaId); if (!persona) return errorResponse(404, "not_found", "Synthetic persona not found.");
+  await recordConsent(subject, persona.displayName);
   const id = crypto.randomUUID();
   const records = persona.records.map((r, i) => ({ ...r, id: `${persona.id}-${i}`, witnessStatus: r.witnessRecord.status, edited: r.edited, revisionCount: r.revisionCount }));
   const metrics = calculateMetrics({ skillId: persona.skill, records: persona.records, asOf: new Date().toISOString() });

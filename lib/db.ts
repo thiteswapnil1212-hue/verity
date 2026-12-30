@@ -164,10 +164,6 @@ export async function recordVerification(row: VerificationRecord): Promise<boole
     [row.subject, row.displayName],
   );
   if (!user) return false;
-  await run(
-    "INSERT INTO consent_records (user_id, scope) SELECT $1, 'synthetic_verification' WHERE NOT EXISTS (SELECT 1 FROM consent_records WHERE user_id = $1 AND scope = 'synthetic_verification')",
-    [row.subject],
-  );
   return run(
     `INSERT INTO verifications (id, subject, persona_id, display_name, outcome, reasons, evidence_references, trace, credential_id)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -302,4 +298,14 @@ export async function grantRevoked(subject: string, verifierId: string): Promise
   const rows = await query<{ revoked_at: string | null }>(
     "SELECT revoked_at FROM disclosure_grants WHERE pseudonymous_subject = $1 AND verifier_id = $2", [subject, verifierId]);
   return Boolean(rows?.[0]?.revoked_at);
+}
+
+/** Record consent the student actually gave in the UI. Never fabricated. */
+export async function recordConsent(subject: string, displayName: string, scope = "work_verification"): Promise<boolean> {
+  const user = await run(
+    "INSERT INTO users (id, display_name) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET display_name = EXCLUDED.display_name",
+    [subject, displayName],
+  );
+  if (!user) return false;
+  return run("INSERT INTO consent_records (user_id, scope, granted) VALUES ($1, $2, true)", [subject, scope]);
 }

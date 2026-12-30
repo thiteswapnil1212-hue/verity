@@ -10,10 +10,45 @@ const globalState = globalThis as typeof globalThis & { __verityApiState?: ApiSt
 export const apiState: ApiState = globalState.__verityApiState ??= { challenges: createChallengeAttemptStore(), verifications: new Map(), credentials: new Map(), identities: new Map(), grants: new Map(), credentialOwners: new Map(), challengeRetryCounts: new Map(), tokenVerification: new Map(), consumedChallengeTokens: new Set(), seeded: false };
 
 const runtime = globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } };
+
+// Demo sessions: the server issues short-lived signed session tokens for the
+// student and employer experiences so nobody types a token by hand. The
+// reviewer role is never issued this way; it still needs its server token.
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+function sessionSecret(): string | undefined {
+  const secret = runtime.process?.env?.VERITY_SIGNING_SECRET;
+  return secret && secret.length >= 32 ? secret : undefined;
+}
+
+export function makeDemoSession(role: "student" | "verifier"): string | undefined {
+  const secret = sessionSecret();
+  if (!secret) return undefined;
+  const body = Buffer.from(JSON.stringify({ role, exp: Date.now() + 2 * 60 * 60 * 1000 })).toString("base64url");
+  const signature = createHmac("sha256", secret).update(`demo-session.${body}`).digest("base64url");
+  return `demo.${body}.${signature}`;
+}
+
+function validDemoSession(provided: string | undefined, role: string): boolean {
+  const secret = sessionSecret();
+  if (!secret || !provided?.startsWith("demo.")) return false;
+  const [, body, signature] = provided.split(".");
+  if (!body || !signature) return false;
+  const expected = createHmac("sha256", secret).update(`demo-session.${body}`).digest("base64url");
+  const a = Buffer.from(signature), b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return false;
+  try {
+    const payload = JSON.parse(Buffer.from(body, "base64url").toString()) as { role?: string; exp?: number };
+    return payload.role === role && typeof payload.exp === "number" && payload.exp > Date.now();
+  } catch { return false; }
+}
+
 export function auth(request: Request, role: "student" | "reviewer" | "verifier"): string | undefined {
   const token = runtime.process?.env?.[role === "student" ? "VERITY_STUDENT_TOKEN" : role === "reviewer" ? "VERITY_REVIEWER_TOKEN" : "VERITY_VERIFIER_TOKEN"];
   const provided = request.headers.get("authorization")?.replace(/^Bearer\s+/u, "");
-  return token && provided === token ? `${role}-demo` : undefined;
+  if (token && provided === token) return `${role}-demo`;
+  if (role !== "reviewer" && validDemoSession(provided, role)) return `${role}-demo`;
+  return undefined;
 }
 
 export const PersonaRequestSchema = z.object({ personaId: z.enum(["persona-genuine", "persona-edited", "persona-scripted", "persona-padded", "persona-irregular_genuine", "persona-sync_mismatch"]) });

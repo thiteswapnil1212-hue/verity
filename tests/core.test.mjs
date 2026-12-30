@@ -134,6 +134,7 @@ test("credential tampering fails verification and identity stays hidden without 
     evidencePeriod: { start: "2026-11-01", end: "2026-11-30" },
     confidence: { score: 0.8, band: "high", factors: ["test-fixture"] },
     integrityStatus: "low",
+    issuedAt: "2026-12-01T00:00:00.000Z",
     expiresAt: "2027-01-30T00:00:00.000Z",
   });
   const now = new Date("2026-12-30T00:00:00.000Z");
@@ -258,7 +259,7 @@ test("evidence and challenge retry limits terminate further attempts", async () 
   let evidenceCalls = 0;
   const retryEvidence = testAgents(integrityRecords(genuine));
   retryEvidence.evidence = async () => { evidenceCalls += 1; return { status: "available", provider: "groq", value: { recommendation: "collect_more", reasonCodes: ["missing"], evidenceReferences: [], missingSources: ["witness_record"], rationale: "missing witness" } }; };
-  const insufficient = await runVerification(graphInput(genuine), "retry-evidence", retryEvidence);
+  const insufficient = await runVerification({ ...graphInput(genuine), requiredSourceKinds: ["activity_record", "witness_record"] }, "retry-evidence", retryEvidence);
   assert.equal(evidenceCalls, 2);
   assert.equal(insufficient.outcome, "insufficient_evidence");
 
@@ -312,4 +313,19 @@ test("LLM timeout returns honest unavailable instead of hanging", async () => {
   const result = await invokeValidated(EvidenceAgentOutputSchema, () => new Promise(() => {}), 20);
   assert.equal(result.status, "unavailable");
   assert.equal(result.reason, "timeout");
+});
+
+test("LLM unavailable falls back to deterministic routing honestly", async () => {
+  const genuine = SYNTHETIC_PERSONAS.find((persona) => persona.label === "genuine");
+  const scripted = SYNTHETIC_PERSONAS.find((persona) => persona.label === "scripted");
+  assert.ok(genuine && scripted);
+  const unavailable = async () => ({ status: "unavailable", reason: "timeout", retryCount: 0, providersAttempted: ["groq", "gemini"] });
+  const agents = { evidence: unavailable, integrity: unavailable, assessment: unavailable };
+  const genuineRun = await runVerification(graphInput(genuine), "fallback-genuine", agents);
+  assert.equal(genuineRun.outcome, "issue");
+  assert.equal(genuineRun.llmUnavailable, true);
+  assert.ok(genuineRun.trace.every((entry) => entry.event !== "evidence_recommendation"));
+  const scriptedRun = await runVerification(graphInput(scripted), "fallback-scripted", agents);
+  assert.equal(scriptedRun.outcome, "human_review");
+  assert.equal(scriptedRun.integrityRequiresReview, true);
 });

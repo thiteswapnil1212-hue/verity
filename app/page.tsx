@@ -30,7 +30,7 @@ export default function Landing() {
           <a href="#privacy">Privacy</a>
           <a href="#faq">FAQ</a>
         </nav>
-        <a className="lp-nav-verify" href="/app">Verify a card</a>
+        <a className="lp-nav-verify" href="/app?tab=employer">Verify a card</a>
         <a className="lp-cta" href="/app">Start verification</a>
       </header>
 
@@ -111,7 +111,7 @@ export default function Landing() {
               <div><strong>Work period</strong><span>30 days of practice</span></div>
               <div><strong>Name</strong><span>Hidden, until the student shares it</span></div>
             </div>
-            <a className="lp-cta big" href="/app">Verify a card</a>
+            <a className="lp-cta big" href="/app?tab=employer">Verify a card</a>
           </div>
         </section>
 
@@ -149,7 +149,7 @@ export default function Landing() {
             <h2>Show your work.<br />Get proof employers can trust.</h2>
             <div className="lp-actions center">
               <a className="lp-cta big" href="/app">Start verification</a>
-              <a className="lp-cta ghost big" href="/app">Verify a card</a>
+              <a className="lp-cta ghost big" href="/app?tab=employer">Verify a card</a>
             </div>
           </div>
         </section>
@@ -171,7 +171,7 @@ export default function Landing() {
             <h3>Trust</h3>
             <a href="#privacy">Privacy</a>
             <a href="#faq">FAQ</a>
-            <a href="/app">Verify a card</a>
+            <a href="/app?tab=employer">Verify a card</a>
           </nav>
         </div>
         <div className="lp-wrap lp-footer-base"><span>Verity · Proof over Profiles</span><span>Sample data · No real personal data</span></div>

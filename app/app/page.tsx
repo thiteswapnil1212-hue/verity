@@ -20,6 +20,15 @@ const reasonText = (code: string) => ({
 const trustText = (v: unknown) => ({ low: "No concerns", moderate: "Needs a closer look", high: "Concerns found" } as Record<string,string>)[text(v)] ?? "No concerns";
 const statusText = (v: unknown) => ({ issue: "Your card is ready", issue_with_limitations: "Your card is ready, with a note", challenge_required: "One quick check remains", human_review: "A person will review this", insufficient_evidence: "Not enough work to check yet" } as Record<string,string>)[text(v)] ?? "In progress";
 const areaText = (v: unknown) => ({ consistency: "Steady effort", depth_of_work: "Depth of work", error_and_correction: "Mistakes corrected", ownership: "Ownership", live_challenge: "Quick check", recency: "Recent work" } as Record<string,string>)[text(v)] ?? text(v).replaceAll("_", " ");
+const traceText = (t: Json) => {
+  const actor = ({ evidence: "Work check", integrity: "Trust check", assessment: "Quick check", captain: "Decision", human_reviewer: "Reviewer" } as Record<string,string>)[text(t.actor)] ?? "Check";
+  const event = text(t.event);
+  // When the smart check is busy, built-in rules do the same job.
+  // Say that plainly instead of showing a technical failure.
+  if (event === "llm_unavailable") return { title: actor, body: "Checked with built-in rules." };
+  const label = ({ evidence_recommendation: "Your work record is complete enough to check.", integrity_recommendation: "Trust signals checked.", assessment_recommendation: "Quick check reviewed.", challenge_evaluated: "Quick check scored.", review_decision: "Reviewer decision recorded." } as Record<string,string>)[event] ?? event.replaceAll("_", " ");
+  return { title: actor, body: label };
+};
 const fmtDate = (v: unknown) => { const d = new Date(text(v)); return Number.isNaN(d.getTime()) ? text(v) : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); };
 const pct = (v: unknown) => typeof v === "number" ? `${Math.round(v * 100)}%` : "—";
 const text = (v: unknown) => typeof v === "string" ? v : v == null ? "—" : String(v);
@@ -225,8 +234,8 @@ export default function Home() {
             </section>}
             <section className="panel"><details className="access"><summary>How this decision was made</summary><p className="sub">Every check behind your result, in order.</p>
               <ol className="trace">{trace.map((t, i) => <li key={text(t.id)} style={{ animationDelay: `${i * 90}ms` }}><time>{new Date(text(t.occurredAt)).toLocaleTimeString()}</time>
-                <div><b>{text(t.actor).replaceAll("_", " ")}</b> — {text(t.event).replaceAll("_", " ")}
-                  <p>{Object.entries(obj(t.details)).map(([k, v]) => `${k}: ${text(v)}`).join(" · ")}</p></div></li>)}</ol></details>
+                <div><b>{traceText(t).title}</b>
+                  <p>{traceText(t).body}</p></div></li>)}</ol></details>
             </section>
           </>}
         </div>

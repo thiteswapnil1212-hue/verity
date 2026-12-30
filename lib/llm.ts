@@ -60,9 +60,13 @@ export async function invokeValidated<T>(
 export async function runStructured<T>(schema: z.ZodType<T>, prompt: string): Promise<LlmResult<T>> {
   const env = runtime.process?.env;
   const providers: ProviderAdapter[] = [];
+  // Construction happens inside invoke so a provider setup error is
+  // caught as provider_error and falls back instead of throwing
+  // through the graph and failing the whole verification.
   if (env?.GROQ_API_KEY) {
-    const model = new ChatOpenAI({
-      apiKey: env.GROQ_API_KEY,
+    const apiKey = env.GROQ_API_KEY;
+    providers.push({ provider: "groq", invoke: (correction) => new ChatOpenAI({
+      apiKey,
       model: env.LLM_MODEL ?? "llama-3.3-70b-versatile",
       temperature: 0,
       timeout: LLM_TIMEOUT_MS,
@@ -71,13 +75,12 @@ export async function runStructured<T>(schema: z.ZodType<T>, prompt: string): Pr
     // Groq models such as llama-3.3-70b-versatile do not support strict
     // json_schema response format; function calling is the supported
     // structured-output path and the result is still Zod-validated.
-    }).withStructuredOutput(schema, { method: "function_calling" });
-    providers.push({ provider: "groq", invoke: (correction) => model.invoke(`${prompt}\n${correction}`) });
+    }).withStructuredOutput(schema, { method: "functionCalling" }).invoke(`${prompt}\n${correction}`) });
   }
   if (env?.GEMINI_API_KEY) {
-    const model = new ChatGoogleGenerativeAI({ apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL ?? "gemini-2.0-flash", temperature: 0, maxRetries: 0 })
-      .withStructuredOutput(schema);
-    providers.push({ provider: "gemini", invoke: (correction) => model.invoke(`${prompt}\n${correction}`) });
+    const apiKey = env.GEMINI_API_KEY;
+    providers.push({ provider: "gemini", invoke: (correction) => new ChatGoogleGenerativeAI({ apiKey, model: env.GEMINI_MODEL ?? "gemini-2.0-flash", temperature: 0, maxRetries: 0 })
+      .withStructuredOutput(schema).invoke(`${prompt}\n${correction}`) });
   }
   return runWithFallback(schema, providers);
 }

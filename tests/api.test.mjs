@@ -32,7 +32,7 @@ test("student cannot call reviewer endpoints", async () => {
 });
 
 test("challenge attempts are single-use and replay is rejected", async () => {
-  apiState.verifications.set("api-replay", { id: "api-replay", subject: "student-demo", persona: "synthetic", displayName: "Synthetic replay persona", outcome: "issue", trace: [], reasons: [], evidenceReferences: [] });
+  apiState.verifications.set("api-replay", { id: "api-replay", subject: "student-demo", persona: "synthetic", displayName: "Synthetic replay persona", outcome: "challenge_required", trace: [], reasons: [], evidenceReferences: [] });
   const started = await startChallenge(request("/api/challenge/start", "POST", { challengeId: "bounded-positive-sum-v1", verificationId: "api-replay" }, process.env.VERITY_STUDENT_TOKEN));
   const attempt = await started.json();
   const body = { token: attempt.token, verificationId: "api-replay", submission: { operation: "sum_values_above_threshold", threshold: 0, explanation: "positive zero empty negative" } };

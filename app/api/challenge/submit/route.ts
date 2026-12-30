@@ -5,7 +5,8 @@ import { resumeVerification, runVerification } from "../../../../lib/graph.ts";
 import { encodeCredentialToken, issueCredential, signStatelessToken, verifyStatelessToken } from "../../../../lib/credential.ts";
 import { SYNTHETIC_PERSONAS } from "../../../../lib/data.ts";
 import { calculateMetrics } from "../../../../lib/metrics.ts";
-import { recordAudit, recordCredential, recordReviewCase, recordVerification } from "../../../../lib/db.ts";
+import { consumeTokenDb, recordAudit, recordCredential, recordReviewCase, recordVerification } from "../../../../lib/db.ts";
+import { createHash } from "node:crypto";
 export const maxDuration = 60;
 type Resumer = typeof resumeVerification;
 let resumer: Resumer = resumeVerification;
@@ -36,6 +37,10 @@ export async function POST(request: Request): Promise<Response> {
   if (attemptPayload && attemptPayload.verificationId !== parsed.value.verificationId) return errorResponse(400, "invalid_attempt", "Challenge attempt belongs to another verification.");
   if (attemptPayload && attemptPayload.subject !== subject) return errorResponse(403, "forbidden", "Verification belongs to another student.");
   if (apiState.consumedChallengeTokens.has(parsed.value.token)) return errorResponse(400, "invalid_attempt", "Challenge attempt was already consumed.");
+  // Cross-instance single use: the first instance to consume the token
+  // wins in PostgreSQL; a replay on another instance is rejected.
+  const tokenHash = createHash("sha256").update(parsed.value.token).digest("hex");
+  if ((await consumeTokenDb(tokenHash)) === false) return errorResponse(400, "invalid_attempt", "Challenge attempt was already consumed.");
 
   let row = apiState.verifications.get(parsed.value.verificationId);
   if (!row && attemptPayload) {

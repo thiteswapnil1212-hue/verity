@@ -63,11 +63,15 @@ export async function runStructured<T>(schema: z.ZodType<T>, prompt: string): Pr
   // Construction happens inside invoke so a provider setup error is
   // caught as provider_error and falls back instead of throwing
   // through the graph and failing the whole verification.
+  // llama-3.3-70b-versatile (Groq, retired Aug 2026) and
+  // gemini-2.0-flash (Google, retired Jun 2026) are mapped to the
+  // providers' recommended replacements so stale env config cannot
+  // silently break every agent.
   if (env?.GROQ_API_KEY) {
     const apiKey = env.GROQ_API_KEY;
     providers.push({ provider: "groq", invoke: (correction) => new ChatOpenAI({
       apiKey,
-      model: env.LLM_MODEL ?? "llama-3.3-70b-versatile",
+      model: env.LLM_MODEL && env.LLM_MODEL !== "llama-3.3-70b-versatile" ? env.LLM_MODEL : "openai/gpt-oss-120b",
       temperature: 0,
       timeout: LLM_TIMEOUT_MS,
       maxRetries: 0,
@@ -79,7 +83,7 @@ export async function runStructured<T>(schema: z.ZodType<T>, prompt: string): Pr
   }
   if (env?.GEMINI_API_KEY) {
     const apiKey = env.GEMINI_API_KEY;
-    providers.push({ provider: "gemini", invoke: (correction) => new ChatGoogleGenerativeAI({ apiKey, model: env.GEMINI_MODEL ?? "gemini-2.0-flash", temperature: 0, maxRetries: 0 })
+    providers.push({ provider: "gemini", invoke: (correction) => new ChatGoogleGenerativeAI({ apiKey, model: env.GEMINI_MODEL && env.GEMINI_MODEL !== "gemini-2.0-flash" ? env.GEMINI_MODEL : "gemini-3.6-flash", temperature: 0, maxRetries: 0 })
       .withStructuredOutput(schema).invoke(`${prompt}\n${correction}`) });
   }
   return runWithFallback(schema, providers);

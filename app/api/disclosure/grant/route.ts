@@ -2,12 +2,13 @@ import { GrantSchema, apiState, auth, errorResponse, json, readJson } from "../.
 import { IdentityDisclosureGrantSchema } from "../../../../lib/contracts.ts";
 import { seedDemoCredential } from "../../../../lib/api.ts";
 import { decodeCredentialToken, signStatelessToken, verifyStatelessToken } from "../../../../lib/credential.ts";
+import { findCredential, recordAudit, recordGrant } from "../../../../lib/db.ts";
 export async function POST(request: Request): Promise<Response> {
   const subject = auth(request, "student"); if (!subject) return errorResponse(401, "unauthorized", "Student authorization required.");
   const parsed = await readJson(request, GrantSchema); if ("response" in parsed) return parsed.response;
   if (Date.parse(parsed.value.expiresAt) <= Date.now()) return errorResponse(400, "invalid_input", "Grant expiry must be in the future.");
   await seedDemoCredential();
-  const credential = await decodeCredentialToken(parsed.value.credentialId) ?? apiState.credentials.get(parsed.value.credentialId);
+  const credential = await decodeCredentialToken(parsed.value.credentialId) ?? await findCredential(parsed.value.credentialId) ?? apiState.credentials.get(parsed.value.credentialId);
   if (!credential) return errorResponse(404, "not_found", "Credential not found.");
   // Identity comes from the student's signed identity claim, or the stored
   // demo identity. Only the credential owner can disclose it.
@@ -25,6 +26,8 @@ export async function POST(request: Request): Promise<Response> {
   const grant = IdentityDisclosureGrantSchema.parse({ pseudonymousSubject: credential.pseudonymousSubject, verifierId: parsed.value.verifierId, expiresAt: parsed.value.expiresAt, revokedAt: null });
   apiState.grants.set(`${grant.pseudonymousSubject}:${grant.verifierId}`, grant);
   apiState.identities.set(credential.pseudonymousSubject, { pseudonymousSubject: credential.pseudonymousSubject, displayName });
+  await recordGrant(grant.pseudonymousSubject, grant.verifierId, displayName, grant.expiresAt);
+  await recordAudit(subject, "disclosure_granted", credential.id, { verifierId: grant.verifierId });
   const disclosureToken = await signStatelessToken({ kind: "disclosure_grant", pseudonymousSubject: credential.pseudonymousSubject, displayName, verifierId: grant.verifierId, credentialId: credential.id, expiresAt: grant.expiresAt });
   return json({ granted: true, credentialId: credential.id, verifierId: grant.verifierId, expiresAt: grant.expiresAt, disclosureToken });
 }

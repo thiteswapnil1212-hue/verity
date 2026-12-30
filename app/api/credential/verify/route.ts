@@ -1,12 +1,13 @@
 import { CredentialQuerySchema, apiState, auth, errorResponse, json } from "../../../../lib/api.ts";
 import { seedDemoCredential } from "../../../../lib/api.ts";
 import { credentialSummary, decodeCredentialToken, verifyCredential, discloseIdentity, verifyStatelessToken } from "../../../../lib/credential.ts";
+import { findCredential, findGrantDisplayName, recordAudit } from "../../../../lib/db.ts";
 export async function GET(request: Request): Promise<Response> {
   const verifier = auth(request, "verifier"); if (!verifier) return errorResponse(401, "unauthorized", "Verifier authorization required.");
   const query = CredentialQuerySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams)); if (!query.success) return errorResponse(400, "invalid_input", "Credential query is invalid.");
   await seedDemoCredential();
   // Stateless first: a signed credential token verifies on any instance.
-  const credential = await decodeCredentialToken(query.data.credentialId) ?? apiState.credentials.get(query.data.credentialId);
+  const credential = await decodeCredentialToken(query.data.credentialId) ?? await findCredential(query.data.credentialId) ?? apiState.credentials.get(query.data.credentialId);
   if (!credential) return errorResponse(404, "not_found", "Credential not found.");
   const checked = await verifyCredential(credential, new Date());
   const credentialFields = ["id", "issuer", "pseudonymousSubject", "skill", "evidencePeriod", "confidence", "integrityStatus", "issuedAt", "expiresAt", "version"];
@@ -29,6 +30,12 @@ export async function GET(request: Request): Promise<Response> {
       && typeof grantPayload.displayName === "string") {
       response.identity = { pseudonymousSubject: credential.pseudonymousSubject, displayName: grantPayload.displayName };
       (response.fieldsDisclosed as string[]).push("identity.displayName");
+    } else if (checked.valid && await findGrantDisplayName(credential.pseudonymousSubject, query.data.verifierId).then((name) => {
+      // Live disclosure grant persisted in PostgreSQL.
+      if (name) response.identity = { pseudonymousSubject: credential.pseudonymousSubject, displayName: name };
+      return Boolean(name);
+    })) {
+      (response.fieldsDisclosed as string[]).push("identity.displayName");
     } else {
       const identity = await discloseIdentity(apiState.identities.get(credential.pseudonymousSubject), credential, query.data.verifierId, (subject, viewer) => apiState.grants.get(`${subject}:${viewer}`), new Date());
       if (identity) {
@@ -37,5 +44,6 @@ export async function GET(request: Request): Promise<Response> {
       }
     }
   }
+  await recordAudit(verifier, "credential_verified", credential.id, { valid: checked.valid, disclosed: Boolean(response.identity) });
   return json(response);
 }

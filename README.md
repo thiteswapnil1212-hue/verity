@@ -77,6 +77,11 @@ persona and run verification. The same flow is available over the API:
 ## Limitations
 
 Synthetic archetype labels are generator labels, not real-world ground truth.
-In-memory prototype state does not survive serverless cold starts.
+Credentials, identity disclosure grants, challenge attempts and human-review
+cases travel as HMAC-signed stateless tokens, so they verify on any
+serverless instance without a database; the reviewer queue also includes
+clearly labelled seeded synthetic cases. Remaining in-memory state (traces,
+replay detection) is best-effort per instance and does not survive cold
+starts.
 HMAC verification is server-side for the MVP; asymmetric public-key
 verification and a revocation registry are production work.

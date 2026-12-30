@@ -71,15 +71,30 @@ export default function Home() {
   const [notice, setNotice] = useState("");
   const [consent, setConsent] = useState(false);
   const [scoreNote, setScoreNote] = useState("");
+  const [confirm, setConfirm] = useState<{ title: string; body: string; action: string; danger?: boolean; run: () => void } | null>(null);
+  const [timerReady, setTimerReady] = useState(false);
+  const challengeRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => { api("/api/status", "").then(setStatus).catch(() => setStatus(null)); }, []);
   useEffect(() => { api("/api/session", "").then((d) => setTokens((t) => ({ ...t, student: text(d.student), verifier: text(d.verifier) }))).catch(() => setError({ message: "We could not start your session. Please refresh the page.", scope: "global" })); }, []);
   useEffect(() => {
     if (!challenge) return;
-    setSeconds(120);
+    setSeconds(120); setTimerReady(false);
+    // Start the clock only once the task is actually on screen, so
+    // scrolling to it does not eat the two minutes.
+    const el = challengeRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") { setTimerReady(true); return; }
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) { setTimerReady(true); io.disconnect(); }
+    }, { threshold: 0.35 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [challenge]);
+  useEffect(() => {
+    if (!challenge || !timerReady) return;
     const id = setInterval(() => setSeconds((s) => Math.max(0, s - 1)), 1000);
     return () => clearInterval(id);
-  }, [challenge]);
+  }, [challenge, timerReady]);
 
   async function act(name: string, fn: () => Promise<void>, scope = "global") {
     setBusy(name); setError(null); setNotice("");
@@ -98,11 +113,12 @@ export default function Home() {
       <button type="button" className="notice-close" aria-label="Dismiss message" onClick={() => setError(null)}>×</button></div>
   ) : null;
   const reviewerAccess = (
-    <details className="access"><summary>Reviewer access</summary>
+    <div className="access">
       <label htmlFor="reviewer-token">Reviewer key</label>
       <input id="reviewer-token" type="password" autoComplete="off" value={tokens.reviewer}
         onChange={(e) => setTokens({ ...tokens, reviewer: e.target.value })} placeholder="Enter reviewer key" />
-    </details>
+      <p className="hint">Reviewers only. The demo key is in the project README.</p>
+    </div>
   );
 
   function rememberReviewCase(data: Json) {
@@ -230,14 +246,16 @@ export default function Home() {
                   <td className="score-cell">{notYet ? <span className="badge grey">Not yet</span> : <><div className="bar"><i className={Number(p.score) >= 0.45 ? "" : Number(p.score) >= 0.3 ? "mid" : "low"} style={{ "--w": pct(p.score) } as CSSProperties} /></div>{pct(p.score)}</>}</td>
                   <td>{p.contributesToSkillEvidence ? <span className="badge">Your work score</span> : <span className="badge grey">Confidence only</span>}</td></tr>; })}</tbody></table>
             </section>
-            {challenge && <section className="panel" aria-labelledby="ch-h"><div className="row between"><h2 id="ch-h">One quick check</h2>
-              <span className={`timer ${seconds <= 30 ? "urgent" : ""}`} aria-live="polite"><span className="dot" />{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span></div>
+            {challenge && <section className="panel" aria-labelledby="ch-h" ref={challengeRef}><div className="row between"><h2 id="ch-h">One quick check</h2>
+              {timerReady
+                ? <span className={`timer ${seconds <= 30 ? "urgent" : ""}`} aria-live="polite"><span className="dot" />{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span>
+                : <button type="button" className="btn small secondary" onClick={() => setTimerReady(true)}>I am ready — start timer</button>}</div>
               <p className="sub">This short task shows the work is really yours. It is not an exam, and you have two minutes.</p>{errorBox("challenge")}<p>{text(challenge.prompt)}</p>
               <p className="sub">Worked examples: {arr(challenge.visibleTests).map((t) => `numbers ${(Array.isArray(t.input) ? t.input.join(", ") : text(t.input))} → answer ${text(t.expected)}`).join(" · ")}</p>
               <label htmlFor="explanation">Explain your approach</label>
               <textarea id="explanation" value={explanation} onChange={(e) => setExplanation(e.target.value)} placeholder="In your own words: how did you solve it?" />
               <p className="hint">Your answer is checked automatically. A short explanation helps us understand your thinking.</p>
-              <button className="btn" disabled={!!busy || seconds === 0} onClick={() => act("challenge", submitChallenge, "challenge")}>{seconds === 0 ? "Time is up — start again" : busy === "challenge" ? <><span className="spinner" />Checking…</> : "Submit answer"}</button>
+              <button className="btn" disabled={!!busy || !timerReady || seconds === 0} onClick={() => act("challenge", submitChallenge, "challenge")}>{!timerReady ? "Start the timer first" : seconds === 0 ? "Time is up — start again" : busy === "challenge" ? <><span className="spinner" />Checking…</> : "Submit answer"}</button>
             </section>}
             {obj(run.credential).id && <section className="card">
               <div className="seal" aria-hidden="true"><div><b>VERIFIED</b><br /><span>CHECKED WORK</span></div></div>
@@ -253,8 +271,8 @@ export default function Home() {
 </dl>
               <div className="row"><button className="btn" onClick={() => act("copy", async () => { await navigator.clipboard.writeText(text(obj(run.credential).id)); setNotice("Proof card code copied. Share it with an employer."); })}>Copy share code</button>
                 <button className="btn secondary" onClick={() => switchTab("employer")}>See employer view</button>
-                <button className="btn secondary" disabled={!!busy} onClick={() => { if (window.confirm("Share your name with this one employer for 24 hours?")) act("grant", grant); }}>Reveal my name</button>
-                <button className="btn secondary" disabled={!!busy} onClick={() => { if (window.confirm("Revoke this card? Employers will see it as no longer valid.")) act("revoke", async () => { await api("/api/credential/revoke", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, ...(identityToken ? { identityToken } : {}) }) }); setNotice("This card has been revoked. Employers will see it as no longer valid."); }); }}>Revoke card</button></div>
+                <button className="btn secondary" disabled={!!busy} onClick={() => setConfirm({ title: "Reveal your name?", body: "This one employer can see your name for 24 hours. Everyone else still sees only your work.", action: "Reveal my name", run: () => act("grant", grant) })}>Reveal my name</button>
+                <button className="btn danger" disabled={!!busy} onClick={() => setConfirm({ title: "Revoke this card?", body: "Employers will see this card as no longer valid. This cannot be undone.", action: "Revoke card", danger: true, run: () => act("revoke", async () => { await api("/api/credential/revoke", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, ...(identityToken ? { identityToken } : {}) }) }); setNotice("This card has been revoked. Employers will see it as no longer valid."); }) })}>Revoke card</button></div>
             </section>}
             <section className="panel"><details className="access"><summary>How this decision was made</summary><p className="sub">Every check behind your result, in order.</p>
               <ol className="trace">{trace.map((t, i) => <li key={text(t.id)} style={{ animationDelay: `${i * 90}ms` }}><time>{new Date(text(t.occurredAt)).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</time>
@@ -305,12 +323,14 @@ export default function Home() {
       {tab === "reviewer" && <section className="panel"><h2>Review queue</h2>
         <p className="sub">Cases that need a person's judgement wait here. Nobody is rejected automatically.</p>
         <div style={{ maxWidth: 420 }}>{reviewerAccess}</div>
-        <button className="btn" disabled={!!busy} onClick={() => act("queue", async () => {
+        <button className="btn" disabled={!!busy || !tokens.reviewer} onClick={() => act("queue", async () => {
           if (!tokens.reviewer) throw new Error("Enter the reviewer key first.");
           let caseTokens: string[] = [];
           try { caseTokens = JSON.parse(localStorage.getItem("verity-review-cases") ?? "[]") as string[]; } catch { caseTokens = []; }
           setQueue(arr((await api("/api/review/queue", tokens.reviewer, { method: "POST", body: JSON.stringify({ caseTokens }) })).cases));
-        })}>Load cases</button>
+        }, "reviewer")}>Load cases</button>
+        {errorBox("reviewer")}
+        {queue === null && <div className="empty" style={{ marginTop: 16 }}><b>No cases loaded yet</b>Enter the reviewer key above, then load cases.</div>}
         {queue !== null && (queue.length === 0 ? <div className="empty" style={{ marginTop: 16 }}>No cases waiting. Flagged verifications will appear here.</div>
           : <table style={{ marginTop: 16 }}><thead><tr><th>Case</th><th>Why it is here</th><th>Work records</th><th>Decision</th></tr></thead>
             <tbody>{queue.map((c) => <tr key={text(c.verificationId)}><td>Case for review</td>
@@ -330,10 +350,12 @@ export default function Home() {
       {tab === "metrics" && <section className="panel"><h2>How we test</h2>
         <p className="sub">How accurately Verity separates genuine work from manipulated records, measured on 300 labelled sample cases, including irregular schedules, shared devices, automated, inflated, edited and copied work.</p>
         <div style={{ maxWidth: 420 }}>{reviewerAccess}</div>
-        <button className="btn" disabled={!!busy} onClick={() => act("metrics", async () => {
+        <button className="btn" disabled={!!busy || !tokens.reviewer} onClick={() => act("metrics", async () => {
           if (!tokens.reviewer) throw new Error("Enter the reviewer key first.");
           setMetrics(await api("/api/metrics", tokens.reviewer));
-        })}>Load results</button>
+        }, "metrics")}>Load results</button>
+        {errorBox("metrics")}
+        {!metrics && <div className="empty" style={{ marginTop: 16 }}><b>No results loaded yet</b>Enter the reviewer key above, then load results.</div>}
         {metrics && <div className="kpis wide" style={{ marginTop: 20 }}>
           <div className="kpi"><small>Cases</small><strong>{text(metrics.cases)}</strong><span>Sample cases</span></div>
           <div className="kpi"><small>Flag accuracy</small><strong>{pct(metrics.precision)}</strong><span>Flagged cases that were right</span></div>
@@ -345,6 +367,15 @@ export default function Home() {
         {metrics && <p className="hint" style={{ marginTop: 14 }}>{text(obj(metrics.verificationTime).note)}</p>}
       </section>}
     </main>
+    {confirm && <div className="modal-backdrop" role="presentation" onClick={() => setConfirm(null)}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title" onClick={(e) => e.stopPropagation()}>
+        <h2 id="confirm-title">{confirm.title}</h2><p>{confirm.body}</p>
+        <div className="row modal-actions">
+          <button className="btn secondary" onClick={() => setConfirm(null)}>Cancel</button>
+          <button className={`btn ${confirm.danger ? "danger-solid" : ""}`} onClick={() => { const run = confirm.run; setConfirm(null); run(); }}>{confirm.action}</button>
+        </div>
+      </div>
+    </div>}
     <footer className="footer">Verity · Proof over Profiles</footer>
     </div>
   </div>;

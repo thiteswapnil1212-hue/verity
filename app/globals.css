@@ -604,3 +604,14 @@ th{font-size:11.5px}
 .bar i.low{background:#d97706}
 .score-note{margin-top:10px}
 .empty{padding:30px 26px;text-align:left;line-height:1.6}
+.btn.danger{background:#fff;color:#991b1b;border-color:#e5b4b4;box-shadow:none}
+.btn.danger:hover:not(:disabled){background:#fef2f2;border-color:#991b1b}
+.btn.danger-solid{background:#991b1b;border-color:#991b1b;color:#fff}
+.btn.danger-solid:hover:not(:disabled){background:#7f1d1d}
+.modal-backdrop{position:fixed;inset:0;background:rgba(5,8,10,.62);display:grid;place-items:center;z-index:50;padding:20px}
+.modal{background:#fff;color:#11161c;border-radius:16px;padding:28px;max-width:440px;width:100%;box-shadow:0 28px 64px rgba(0,0,0,.4);animation:fade-up .25s ease both}
+.modal h2{margin:0 0 10px;font-size:24px}
+.modal p{color:#47525e;line-height:1.6;margin:0}
+.modal-actions{justify-content:flex-end;margin-top:8px}
+.modal-actions .btn{margin-top:14px}
+.access label{margin-top:0}

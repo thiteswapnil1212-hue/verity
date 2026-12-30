@@ -74,14 +74,14 @@ export function createVerificationGraph(agents: AgentSet = { evidence: evidenceA
           evidenceAttempts: state.evidenceAttempts + 1,
           outcome: blocked ? "human_review" as const : null,
           verification: { status: blocked ? "needs_human_review" as const : "collecting" as const, phase: "evidence" as const, updatedAt: new Date().toISOString() },
-          trace: [event("evidence", "llm_unavailable", { reason: result.reason, retryCount: result.retryCount, fallback: "deterministic_evidence_presence", missingSources: missingSources.join(",") })],
+          trace: [event("evidence", "llm_unavailable", { reason: result.reason, modelsAttempted: (result.modelsAttempted ?? []).join(","), fallback: "deterministic_evidence_presence", missingSources: missingSources.join(",") })],
         };
       }
       return {
         missingSources,
         evidenceAttempts: state.evidenceAttempts + 1,
         verification: { status: "collecting" as const, phase: "evidence" as const, updatedAt: new Date().toISOString() },
-        trace: [event("evidence", "evidence_recommendation", { provider: result.provider, recommendation: result.value.recommendation, reasonCodes: result.value.reasonCodes.join(","), evidenceReferences: result.value.evidenceReferences.join(",") })],
+        trace: [event("evidence", "evidence_recommendation", { provider: result.provider, model: result.model ?? "unknown", recommendation: result.value.recommendation, reasonCodes: result.value.reasonCodes.join(","), evidenceReferences: result.value.evidenceReferences.join(",") })],
         outcome: result.value.recommendation === "human_review" ? "human_review" as const : null,
       };
     })
@@ -96,7 +96,7 @@ export function createVerificationGraph(agents: AgentSet = { evidence: evidenceA
         outcome: deterministic.requiresHumanReview ? "human_review" as const : null,
         integrityRisk: deterministic.risk, integrityRequiresReview: deterministic.requiresHumanReview,
         verification: { status: deterministic.requiresHumanReview ? "needs_human_review" as const : "assessing" as const, phase: "integrity" as const, updatedAt: new Date().toISOString() },
-        trace: [event("integrity", "llm_unavailable", { reason: result.reason, deterministicRisk: deterministic.risk, fallback: "deterministic_integrity", reasonCodes: deterministic.reasonCodes.join(",") })] };
+        trace: [event("integrity", "llm_unavailable", { reason: result.reason, modelsAttempted: (result.modelsAttempted ?? []).join(","), deterministicRisk: deterministic.risk, fallback: "deterministic_integrity", reasonCodes: deterministic.reasonCodes.join(",") })] };
       const requiresReview = deterministic.requiresHumanReview
         || result.value.integrity.requiresHumanReview
         || result.value.recommendation === "human_review";
@@ -104,7 +104,7 @@ export function createVerificationGraph(agents: AgentSet = { evidence: evidenceA
         integrityRequiresReview: requiresReview,
         outcome: requiresReview ? "human_review" as const : null,
         verification: { status: requiresReview ? "needs_human_review" as const : "assessing" as const, phase: "integrity" as const, updatedAt: new Date().toISOString() },
-        trace: [event("integrity", "integrity_recommendation", { provider: result.provider, recommendation: result.value.recommendation, risk: deterministic.risk, deterministicRequiresReview: deterministic.requiresHumanReview, reasonCodes: deterministic.reasonCodes.join(","), evidenceReferences: deterministic.evidenceReferences.join(",") })] };
+        trace: [event("integrity", "integrity_recommendation", { provider: result.provider, model: result.model ?? "unknown", recommendation: result.value.recommendation, risk: deterministic.risk, deterministicRequiresReview: deterministic.requiresHumanReview, reasonCodes: deterministic.reasonCodes.join(","), evidenceReferences: deterministic.evidenceReferences.join(",") })] };
     })
     .addNode("challenge", async (state) => {
       const resumed = state.challengeScore === undefined
@@ -135,7 +135,7 @@ export function createVerificationGraph(agents: AgentSet = { evidence: evidenceA
             : state.evidenceConfidence < 0.55 || state.integrityRisk === "moderate" ? "issue_with_limitations" as const : "issue" as const;
         return { llmUnavailable: true, outcome,
           verification: { status: outcome === "human_review" ? "needs_human_review" as const : "verified" as const, phase: "complete" as const, updatedAt: new Date().toISOString() },
-          trace: [event("assessment", "llm_unavailable", { reason: result.reason, fallback: "deterministic_challenge_score", challengeScore: score, outcome })] };
+          trace: [event("assessment", "llm_unavailable", { reason: result.reason, modelsAttempted: (result.modelsAttempted ?? []).join(","), fallback: "deterministic_challenge_score", challengeScore: score, outcome })] };
       }
       const recommendation = result.value.recommendation === "retry_different_task" && state.challengeRetries >= 1 ? "human_review" : result.value.recommendation;
       const outcome = recommendation === "retry_different_task" ? null
@@ -145,7 +145,7 @@ export function createVerificationGraph(agents: AgentSet = { evidence: evidenceA
       return { outcome, challengeScore: recommendation === "retry_different_task" ? undefined : state.challengeScore,
         challengeRetries: state.challengeRetries + (result.value.recommendation === "retry_different_task" && state.challengeRetries < 1 ? 1 : 0),
         verification: { status: outcome === "human_review" ? "needs_human_review" as const : outcome === null ? "assessing" as const : "verified" as const, phase: outcome === null ? "challenge" as const : "complete" as const, updatedAt: new Date().toISOString() },
-        trace: [event("assessment", "assessment_recommendation", { provider: result.provider, recommendation, outcome: outcome ?? "challenge_retry", reasonCodes: result.value.reasonCodes.join(","), evidenceReferences: result.value.evidenceReferences.join(",") })] };
+        trace: [event("assessment", "assessment_recommendation", { provider: result.provider, model: result.model ?? "unknown", recommendation, outcome: outcome ?? "challenge_retry", reasonCodes: result.value.reasonCodes.join(","), evidenceReferences: result.value.evidenceReferences.join(",") })] };
     })
     .addNode("human_review", async (state) => {
       const decision = interrupt({ kind: "human_review", message: "Review uncertain verification evidence." });

@@ -287,7 +287,7 @@ test("evidence and challenge retry limits terminate further attempts", async () 
   const retryEvidence = testAgents(integrityRecords(genuine));
   retryEvidence.evidence = async () => { evidenceCalls += 1; return { status: "available", provider: "groq", value: { recommendation: "collect_more", reasonCodes: ["missing"], evidenceReferences: [], missingSources: ["witness_record"], rationale: "missing witness" } }; };
   const insufficient = await runVerification({ ...graphInput(genuine), requiredSourceKinds: ["activity_record", "witness_record"] }, "retry-evidence", retryEvidence);
-  assert.equal(evidenceCalls, 2);
+  assert.equal(evidenceCalls, 1); // second pass is deterministic, no repeat LLM call
   assert.equal(insufficient.outcome, "insufficient_evidence");
 
   let assessmentCalls = 0;

@@ -66,8 +66,17 @@ test("metrics are explicitly synthetic and reviewer protected", async () => {
   const response = await metrics(request("/api/metrics", "GET", undefined, process.env.VERITY_REVIEWER_TOKEN));
   const data = await response.json();
   assert.equal(data.synthetic, true);
-  assert.equal(data.cases, 60);
-  assert.equal(data.recall, 1);
+  assert.equal(data.cases, 300);
+  const confusion = data.confusion;
+  assert.equal(confusion.truePositives + confusion.falsePositives + confusion.trueNegatives + confusion.falseNegatives, 300);
+  assert.equal(Object.keys(data.byLabel).length, 10);
+  assert.ok(Object.values(data.byLabel).every((entry) => entry.cases === 30));
+  // Honest measured values on the synthetic set; subtle manipulation is
+  // missed and unusual genuine work is flagged, so neither rate is 100%.
+  assert.ok(data.precision > 0.9 && data.precision < 1);
+  assert.ok(data.recall > 0.6 && data.recall < 1);
+  assert.ok(data.falsePositiveRate > 0 && data.falsePositiveRate < 0.1);
+  assert.ok(data.humanReviewRate > 0.3 && data.humanReviewRate < 0.45);
   assert.equal(data.verificationTime.measured, false);
   assert.ok(data.fieldsDisclosedInBlindVerify.includes("skill"));
 });

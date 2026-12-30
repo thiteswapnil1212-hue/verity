@@ -10,7 +10,7 @@ import { POST as reviewDecision } from "../app/api/review/decide/route.ts";
 import { GET as metrics } from "../app/api/metrics/route.ts";
 import { GET as trace } from "../app/api/trace/route.ts";
 import { GET as status } from "../app/api/status/route.ts";
-import { apiState, seedDemoCredential } from "../lib/api.ts";
+import { apiState, auth as roleAuth, makeDemoSession, seedDemoCredential } from "../lib/api.ts";
 
 process.env.VERITY_STUDENT_TOKEN = "test-student-token";
 process.env.VERITY_REVIEWER_TOKEN = "test-reviewer-token";
@@ -172,4 +172,15 @@ test("scripted run returns a signed review case token for the queue", async () =
   assert.ok(result.reviewCaseToken);
   const queueResponse = await fetchQueueWithTokens([result.reviewCaseToken]);
   assert.ok(queueResponse.cases.some((entry) => entry.verificationId === result.verificationId));
+});
+
+test("demo sessions authorize student and employer but never reviewer", async () => {
+  const student = makeDemoSession("student");
+  const verifier = makeDemoSession("verifier");
+  assert.ok(student && verifier);
+  assert.equal(roleAuth(request("/api/verification/start", "POST", {}, student), "student"), "student-demo");
+  assert.equal(roleAuth(request("/api/credential/verify", "GET", undefined, verifier), "verifier"), "verifier-demo");
+  assert.equal(roleAuth(request("/api/review/queue", "GET", undefined, student), "reviewer"), undefined);
+  assert.equal(roleAuth(request("/api/verification/start", "POST", {}, verifier), "student"), undefined);
+  assert.equal(roleAuth(request("/api/verification/start", "POST", {}, student + "x"), "student"), undefined);
 });

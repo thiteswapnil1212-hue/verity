@@ -306,3 +306,9 @@ input,select,textarea{border-radius:11px;padding:11px 13px}
 .synthetic{white-space:nowrap;font-size:10px}
 @media(max-width:900px){.synthetic{white-space:normal}}
 .synthetic{font-size:9.5px;padding:5px 8px;gap:6px;max-width:100%}
+@media(max-width:900px){
+  .shell{grid-template-columns:minmax(0,1fr)}
+  .sidebar{padding:14px 16px 10px}
+  .grid{grid-template-columns:minmax(0,1fr)}
+  .hero h1{font-size:30px}
+}

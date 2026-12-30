@@ -32,7 +32,7 @@ export async function POST(request: Request): Promise<Response> {
   let credential: { id: string; credentialId: string; signature: string; identityToken: string } | undefined;
   if (outcome === "issue_with_limitations") {
     const displayName = row?.displayName ?? reviewCase?.displayName ?? "Synthetic persona";
-    const issued = await issueCredential({ issuer: "Verity", pseudonymousSubject: row?.subject ?? "student-demo", skill: "Python programming", evidencePeriod: { start: "2026-11-30", end: "2026-12-29" }, confidence: { score: 0.5, band: "moderate", factors: ["human_review", "issued_with_limitations"] }, integrityStatus: "moderate", expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString() });
+    const issued = await issueCredential({ issuer: "Verity", pseudonymousSubject: row?.subject ?? "student-demo", skill: "Python programming", evidencePeriod: { start: new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10), end: new Date().toISOString().slice(0, 10) }, confidence: { score: 0.5, band: "moderate", factors: ["human_review", "issued_with_limitations"] }, integrityStatus: "moderate", expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString() });
     apiState.credentials.set(issued.id, issued);
     apiState.credentialOwners.set(issued.id, "student-demo");
     apiState.identities.set(issued.pseudonymousSubject, { pseudonymousSubject: issued.pseudonymousSubject, displayName });

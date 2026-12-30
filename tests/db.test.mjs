@@ -14,7 +14,7 @@ test("database helpers fall back honestly without DATABASE_URL", async () => {
   assert.equal(await db.ensureSchema(), false);
   assert.equal(await db.recordAudit("student-demo", "test", "subject"), false);
   assert.equal(await db.recordVerification({
-    id: "v1", subject: "student-demo", personaId: "persona-genuine",
+    id: "v1", subject: "student-demo", personaId: "sample-a",
     displayName: "Synthetic genuine persona", outcome: "human_review",
     reasons: [], evidenceReferences: [], trace: [],
   }), false);

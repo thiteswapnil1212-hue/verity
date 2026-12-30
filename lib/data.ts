@@ -155,20 +155,23 @@ function buildRecords(label: PersonaLabel, seed: number, startDate: string): Act
       fixTimeMinutes,
       witnessRecord: {
         status: witnessStatus,
-        reference: `synthetic-${label}-${seed}-${index + 1}`,
+        reference: `synthetic-witness-${seed}-${index + 1}`,
       },
       ...(edited ? { edited, revisionCount } : {}),
     };
   });
 }
 
-// Each persona has a reproducible, synthetic 30-day sample window.
+// Each persona has a reproducible, synthetic 30-day sample window ending
+// today, so recency never decays as the demo ages. Public IDs are neutral
+// (sample-a … sample-f) and never name the archetype.
+const personaWindowStart = new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10);
 export const SYNTHETIC_PERSONAS: readonly SyntheticPersona[] = PERSONA_LABELS.map((label, index) => ({
-  id: `persona-${label}`,
+  id: `sample-${"abcdef"[index]}`,
   label,
   synthetic: true,
   ...PERSONA_PROFILES[label],
-  records: buildRecords(label, 202700 + index, "2026-11-30"),
+  records: buildRecords(label, 202700 + index, personaWindowStart),
 }));
 
 /**
@@ -226,7 +229,7 @@ function buildHeldOutRecords(label: HeldOutLabel, seed: number, caseIndex: numbe
     fixTimeMinutes: intBetween(15, 30),
   };
 
-  // Earlier, staggered window than the personas (2026-11-30) so no held-out
+  // Earlier, staggered window than the personas so no held-out
   // record shares a persona date either.
   const start = new Date(Date.UTC(2025, 8, 1 + (caseIndex % 28)));
 

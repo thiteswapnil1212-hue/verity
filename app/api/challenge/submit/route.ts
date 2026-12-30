@@ -66,7 +66,7 @@ export async function POST(request: Request): Promise<Response> {
       // An unknown thread resumes into an empty state on a fresh instance;
       // detect that and re-run honestly instead of trusting it.
       const resumedInterrupt = (resumed as unknown as { __interrupt__?: unknown[] }).__interrupt__;
-      if (!resumed.trace?.length && !resumedInterrupt?.length && resumed.outcome == null && row.persona.startsWith("persona-")) throw new Error("thread_not_in_this_instance");
+      if (!resumed.trace?.length && !resumedInterrupt?.length && resumed.outcome == null && row.persona.startsWith("sample-")) throw new Error("thread_not_in_this_instance");
     } catch {
       resumed = await freshAssessment(parsed.value.verificationId, row.persona, scored.result.score ?? 0, scored.explanation);
     }
@@ -92,7 +92,7 @@ export async function POST(request: Request): Promise<Response> {
     row.outcome = resumed.outcome ?? "human_review";
     let credential: Record<string, unknown> | undefined;
     if (resumed.outcome === "issue" || resumed.outcome === "issue_with_limitations") {
-      const issued = await issueCredential({ issuer: "Verity", pseudonymousSubject: row.subject, skill: persona?.skill ?? "Python programming", evidencePeriod: { start: persona?.records[0]?.date ?? "2026-11-30", end: persona?.records.at(-1)?.date ?? new Date().toISOString().slice(0, 10) }, confidence: { score: resumed.evidenceConfidence ?? 0.5, band: (resumed.evidenceConfidence ?? 0.5) >= 0.75 ? "high" : (resumed.evidenceConfidence ?? 0.5) >= 0.4 ? "moderate" : "low", factors: ["server_computed"] }, integrityStatus: resumed.integrityRisk ?? "unknown", expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString() });
+      const issued = await issueCredential({ issuer: "Verity", pseudonymousSubject: row.subject, skill: persona?.skill ?? "Python programming", evidencePeriod: { start: persona?.records[0]?.date ?? new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10), end: persona?.records.at(-1)?.date ?? new Date().toISOString().slice(0, 10) }, confidence: { score: resumed.evidenceConfidence ?? 0.5, band: (resumed.evidenceConfidence ?? 0.5) >= 0.75 ? "high" : (resumed.evidenceConfidence ?? 0.5) >= 0.4 ? "moderate" : "low", factors: ["server_computed"] }, integrityStatus: resumed.integrityRisk ?? "unknown", expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString() });
       apiState.credentials.set(issued.id, issued);
       apiState.credentialOwners.set(issued.id, subject);
       apiState.identities.set(issued.pseudonymousSubject, { pseudonymousSubject: issued.pseudonymousSubject, displayName: row.displayName });

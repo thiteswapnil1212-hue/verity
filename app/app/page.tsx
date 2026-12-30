@@ -3,12 +3,12 @@ import { useEffect, useState, type CSSProperties } from "react";
 
 type Json = Record<string, unknown>;
 const personas = [
-  ["persona-genuine", "Sample history A", "30 days of Python work"],
-  ["persona-edited", "Sample history B", "30 days of Python work"],
-  ["persona-scripted", "Sample history C", "30 days of Python work"],
-  ["persona-padded", "Sample history D", "30 days of Python work"],
-  ["persona-irregular_genuine", "Sample history E", "30 days of Python work"],
-  ["persona-sync_mismatch", "Sample history F", "30 days of Python work"],
+  ["sample-a", "Sample history A", "30 days of Python work"],
+  ["sample-b", "Sample history B", "30 days of Python work"],
+  ["sample-c", "Sample history C", "30 days of Python work"],
+  ["sample-d", "Sample history D", "30 days of Python work"],
+  ["sample-e", "Sample history E", "30 days of Python work"],
+  ["sample-f", "Sample history F", "30 days of Python work"],
 ] as const;
 const reasonText = (code: string) => ({
   activity_pattern_compression: "Same pattern repeated every day",
@@ -54,7 +54,7 @@ async function api(path: string, token: string, init: RequestInit = {}): Promise
 export default function Home() {
   const [tab, setTab] = useState("student");
   const [tokens, setTokens] = useState({ student: "", reviewer: "", verifier: "" });
-  const [persona, setPersona] = useState<string>("persona-genuine");
+  const [persona, setPersona] = useState<string>("sample-a");
   const [run, setRun] = useState<Json | null>(null);
   const [challenge, setChallenge] = useState<Json | null>(null);
   const [seconds, setSeconds] = useState(120);

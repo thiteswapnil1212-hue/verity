@@ -52,7 +52,7 @@ export function auth(request: Request, role: "student" | "reviewer" | "verifier"
   return undefined;
 }
 
-export const PersonaRequestSchema = z.object({ personaId: z.enum(["persona-genuine", "persona-edited", "persona-scripted", "persona-padded", "persona-irregular_genuine", "persona-sync_mismatch"]) });
+export const PersonaRequestSchema = z.object({ personaId: z.enum(["sample-a", "sample-b", "sample-c", "sample-d", "sample-e", "sample-f"]) });
 export const ChallengeStartSchema = z.object({ challengeId: z.enum(["bounded-positive-sum-v1", "bounded-range-count-v1", "clamped-sum-v1"]) });
 export const ChallengeSubmitSchema = z.object({ token: z.string().min(20).max(6000), verificationId: z.string().min(1), submission: z.unknown() });
 export const GrantSchema = z.object({ credentialId: z.string().min(1).max(6000), verifierId: z.string().min(1).max(100), expiresAt: z.string().datetime(), identityToken: z.string().max(6000).optional() });
@@ -75,7 +75,7 @@ export async function seedDemoCredential(): Promise<Credential | undefined> {
   const signingSecret = runtime.process?.env?.VERITY_SIGNING_SECRET;
   if (!signingSecret || signingSecret.length < 32) return undefined;
   const { signCredential } = await import("./credential.ts");
-  const credential = await signCredential({ id: "demo-credential-v1", issuer: "Verity", pseudonymousSubject: "subject-genuine-demo", skill: "Python programming", evidencePeriod: { start: "2026-11-30", end: "2026-12-29" }, confidence: { score: 0.8, band: "high", factors: ["synthetic_demo"] }, integrityStatus: "low", issuedAt: "2026-12-29T00:00:00.000Z", expiresAt: "2030-01-01T00:00:00.000Z", version: "demo-v1" });
+  const credential = await signCredential({ id: "demo-credential-v1", issuer: "Verity", pseudonymousSubject: "subject-genuine-demo", skill: "Python programming", evidencePeriod: { start: new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10), end: new Date().toISOString().slice(0, 10) }, confidence: { score: 0.8, band: "high", factors: ["synthetic_demo"] }, integrityStatus: "low", issuedAt: new Date().toISOString(), expiresAt: "2030-01-01T00:00:00.000Z", version: "demo-v1" });
   apiState.credentials.set(credential.id, credential);
   apiState.credentialOwners.set(credential.id, "student-demo");
   apiState.identities.set(credential.pseudonymousSubject, { pseudonymousSubject: credential.pseudonymousSubject, displayName: "Aarav Sharma (sample)" });
@@ -113,7 +113,7 @@ export async function seededReviewCases(): Promise<Array<ReviewCase & { caseToke
     const records = persona.records.map((r, i) => ({ ...r, id: `${persona.id}-${i}`, witnessStatus: r.witnessRecord.status, edited: r.edited, revisionCount: r.revisionCount }));
     const integrity = assessIntegrity({ records });
     const reviewCase: ReviewCase = {
-      verificationId: `seeded-review-${persona.label}`,
+      verificationId: `seeded-review-${persona.id}`,
       personaId: persona.id,
       displayName: persona.displayName,
       reasons: [...integrity.reasonCodes],

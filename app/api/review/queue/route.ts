@@ -16,12 +16,28 @@ async function collect(caseTokens: string[]): Promise<Array<ReviewCase & { caseT
     const reviewCase: ReviewCase = { verificationId: stored.verificationId, personaId: stored.personaId, displayName: stored.displayName, reasons: stored.reasons, evidenceReferences: stored.evidenceReferences, synthetic: true, ...(stored.seeded ? { seeded: true } : {}) };
     byId.set(stored.verificationId, { ...reviewCase, caseToken: await makeReviewCaseToken(reviewCase) });
   }
-  // Signed case tokens the client carried from the student run.
+  // Signed case tokens the client carried from the student run. These are
+  // the case the reviewer just watched being created, so they always show.
+  const carriedIds = new Set<string>();
   for (const token of caseTokens) {
     const reviewCase = await readReviewCaseToken(token);
-    if (reviewCase) byId.set(reviewCase.verificationId, { ...reviewCase, caseToken: token });
+    if (reviewCase) { byId.set(reviewCase.verificationId, { ...reviewCase, caseToken: token }); carriedIds.add(reviewCase.verificationId); }
   }
-  return [...byId.values()];
+  // Demo-clean queue: seeded sample cases first, then the most recent real
+  // case per profile. Repeated demo runs accumulate near-duplicate cases in
+  // PostgreSQL; showing one per profile keeps the queue readable on camera
+  // without hiding that each case is synthetic.
+  const all = [...byId.values()];
+  const seeded = all.filter((entry) => entry.seeded);
+  const carried = all.filter((entry) => carriedIds.has(entry.verificationId) && !entry.seeded);
+  const seenProfiles = new Set([...seeded, ...carried].map((entry) => entry.personaId));
+  const fresh: Array<ReviewCase & { caseToken: string }> = [];
+  for (const entry of all.filter((item) => !item.seeded && !carriedIds.has(item.verificationId)).reverse()) {
+    if (seenProfiles.has(entry.personaId)) continue;
+    seenProfiles.add(entry.personaId);
+    fresh.push(entry);
+  }
+  return [...carried, ...seeded, ...fresh].slice(0, 6);
 }
 
 export async function GET(request: Request): Promise<Response> {

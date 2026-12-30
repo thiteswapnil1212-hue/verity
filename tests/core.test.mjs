@@ -16,7 +16,7 @@ import {
   verifyCredential,
 } from "../lib/credential.ts";
 import { LlmUnavailableSchema, EvidenceAgentOutputSchema } from "../lib/contracts.ts";
-import { invokeValidated, runWithFallback } from "../lib/llm.ts";
+import { invokeValidated, runWithFallback, MODEL_CHAIN } from "../lib/llm.ts";
 import { runVerification } from "../lib/graph.ts";
 import { Command } from "@langchain/langgraph";
 
@@ -170,13 +170,13 @@ test("credential tampering fails verification and identity stays hidden without 
   assert.equal(credentialSummary(credential, "hi").language, "hi");
 });
 
-test("invalid structured LLM output gets one retry and then an honest failure", async () => {
+test("invalid structured LLM output fails honestly without retrying the same model", async () => {
   let calls = 0;
   const failed = await invokeValidated(EvidenceAgentOutputSchema, async () => {
     calls += 1;
     return { recommendation: "made-up" };
   });
-  assert.equal(calls, 2);
+  assert.equal(calls, 1); // the next model in the chain gets the chance, not a retry
   assert.equal(LlmUnavailableSchema.parse(failed).reason, "invalid_output");
 });
 
@@ -200,6 +200,33 @@ test("Groq failure falls back once to Gemini and returns Gemini provider", async
   assert.equal(geminiCalls, 1);
   assert.equal(result.status, "available");
   assert.equal(result.provider, "gemini");
+});
+
+test("fallback chain walks every model once before giving up", async () => {
+  const calls = [];
+  const adapters = MODEL_CHAIN.map((slot) => ({
+    ...slot,
+    invoke: async () => { calls.push(slot.model); throw new Error("quota exhausted"); },
+  }));
+  const result = await runWithFallback(EvidenceAgentOutputSchema, adapters);
+  assert.equal(result.status, "unavailable");
+  assert.deepEqual(calls, MODEL_CHAIN.map((slot) => slot.model));
+  assert.deepEqual(result.modelsAttempted, MODEL_CHAIN.map((slot) => slot.model));
+  assert.equal(new Set(calls).size, calls.length); // no model is ever retried
+});
+
+test("a late model in the chain can still answer after earlier quotas fail", async () => {
+  const adapters = MODEL_CHAIN.map((slot, index) => ({
+    ...slot,
+    invoke: async () => {
+      if (index < MODEL_CHAIN.length - 1) throw new Error("rate limited");
+      return { recommendation: "proceed", reasonCodes: ["ok"], evidenceReferences: ["ev-9"], missingSources: [], rationale: "Last model answered." };
+    },
+  }));
+  const result = await runWithFallback(EvidenceAgentOutputSchema, adapters);
+  assert.equal(result.status, "available");
+  assert.equal(result.model, MODEL_CHAIN.at(-1).model);
+  assert.equal(result.provider, MODEL_CHAIN.at(-1).provider);
 });
 
 test("both providers unavailable returns an explicit unavailable state", async () => {

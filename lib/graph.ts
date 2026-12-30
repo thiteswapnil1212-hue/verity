@@ -58,6 +58,15 @@ export type AgentSet = {
 export function createVerificationGraph(agents: AgentSet = { evidence: evidenceAgent, integrity: integrityAgent, assessment: assessmentAgent }) {
   const graph = new StateGraph(State)
     .addNode("evidence", async (state) => {
+      // Second pass with sources still missing: deterministic, no second
+      // LLM call burned on the same missing evidence.
+      const presentEarly = new Set(state.sources.map((source) => source.kind));
+      const missingEarly = state.requiredSourceKinds.filter((kind) => !presentEarly.has(kind));
+      if (state.evidenceAttempts >= 1 && missingEarly.length > 0) {
+        return { missingSources: missingEarly, evidenceAttempts: state.evidenceAttempts + 1,
+          verification: { status: "collecting" as const, phase: "evidence" as const, updatedAt: new Date().toISOString() },
+          trace: [event("evidence", "evidence_still_missing", { missingSources: missingEarly.join(",") })], outcome: null };
+      }
       const result = await agents.evidence({ sources: state.sources, requiredSourceKinds: state.requiredSourceKinds });
       // Missing-source detection is deterministic; never let an LLM
       // invent or hide missing evidence, and never loop on its say-so.

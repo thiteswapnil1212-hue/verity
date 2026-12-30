@@ -39,7 +39,7 @@ const RETIRED_MODELS = new Set([
 // Bounded so two agents in one request (evidence + integrity) plus the
 // whole fallback chain stay inside the 60s serverless function limit.
 export const LLM_TIMEOUT_MS = 8_000;
-export const LLM_CHAIN_BUDGET_MS = 24_000;
+export const LLM_CHAIN_BUDGET_MS = 15_000; // 3 agents x 15s stays inside the 60s function limit
 
 async function invokeWithTimeout(invoke: StructuredInvoker, timeoutMs: number): Promise<unknown> {
   let timer: ReturnType<typeof setTimeout> | undefined;

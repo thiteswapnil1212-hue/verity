@@ -107,3 +107,4 @@ asymmetric public-key verification, and a real work-tool connection
 (Rings per sponsor docs). Token payloads are readable, not encrypted, so
 identity travels only in its own student-held claim.
 
+

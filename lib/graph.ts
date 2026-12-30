@@ -59,14 +59,26 @@ export function createVerificationGraph(agents: AgentSet = { evidence: evidenceA
   const graph = new StateGraph(State)
     .addNode("evidence", async (state) => {
       const result = await agents.evidence({ sources: state.sources, requiredSourceKinds: state.requiredSourceKinds });
-      if (result.status === "unavailable") return {
-        llmUnavailable: true,
-        outcome: "human_review" as const,
-        verification: { status: "needs_human_review" as const, phase: "evidence" as const, updatedAt: new Date().toISOString() },
-        trace: [event("evidence", "llm_unavailable", { reason: result.reason, retryCount: result.retryCount })],
-      };
+      // Missing-source detection is deterministic; never let an LLM
+      // invent or hide missing evidence, and never loop on its say-so.
+      const presentKinds = new Set(state.sources.map((source) => source.kind));
+      const missingSources = state.requiredSourceKinds.filter((kind) => !presentKinds.has(kind));
+      if (result.status === "unavailable") {
+        // Honest fallback: no LLM judgement is claimed. Deterministic
+        // evidence presence decides routing; missing evidence still
+        // goes to a human, present evidence proceeds to integrity.
+        const blocked = missingSources.length > 0;
+        return {
+          llmUnavailable: true,
+          missingSources,
+          evidenceAttempts: state.evidenceAttempts + 1,
+          outcome: blocked ? "human_review" as const : null,
+          verification: { status: blocked ? "needs_human_review" as const : "collecting" as const, phase: "evidence" as const, updatedAt: new Date().toISOString() },
+          trace: [event("evidence", "llm_unavailable", { reason: result.reason, retryCount: result.retryCount, fallback: "deterministic_evidence_presence", missingSources: missingSources.join(",") })],
+        };
+      }
       return {
-        missingSources: result.value.missingSources,
+        missingSources,
         evidenceAttempts: state.evidenceAttempts + 1,
         verification: { status: "collecting" as const, phase: "evidence" as const, updatedAt: new Date().toISOString() },
         trace: [event("evidence", "evidence_recommendation", { provider: result.provider, recommendation: result.value.recommendation, reasonCodes: result.value.reasonCodes.join(","), evidenceReferences: result.value.evidenceReferences.join(",") })],
@@ -78,10 +90,13 @@ export function createVerificationGraph(agents: AgentSet = { evidence: evidenceA
       // recommendation can never override requiresHumanReview.
       const deterministic = assessIntegrity({ records: state.integrityRecords });
       const result = await agents.integrity({ records: state.integrityRecords, priorIntegrity: deterministic });
-      if (result.status === "unavailable") return { llmUnavailable: true, outcome: "human_review" as const,
-        integrityRisk: deterministic.risk, integrityRequiresReview: true,
-        verification: { status: "needs_human_review" as const, phase: "integrity" as const, updatedAt: new Date().toISOString() },
-        trace: [event("integrity", "llm_unavailable", { reason: result.reason, deterministicRisk: deterministic.risk })] };
+      if (result.status === "unavailable") return { llmUnavailable: true,
+        // Deterministic integrity is authoritative either way: flagged
+        // records go to a human, clean records proceed to the challenge.
+        outcome: deterministic.requiresHumanReview ? "human_review" as const : null,
+        integrityRisk: deterministic.risk, integrityRequiresReview: deterministic.requiresHumanReview,
+        verification: { status: deterministic.requiresHumanReview ? "needs_human_review" as const : "assessing" as const, phase: "integrity" as const, updatedAt: new Date().toISOString() },
+        trace: [event("integrity", "llm_unavailable", { reason: result.reason, deterministicRisk: deterministic.risk, fallback: "deterministic_integrity", reasonCodes: deterministic.reasonCodes.join(",") })] };
       const requiresReview = deterministic.requiresHumanReview
         || result.value.integrity.requiresHumanReview
         || result.value.recommendation === "human_review";
@@ -110,9 +125,18 @@ export function createVerificationGraph(agents: AgentSet = { evidence: evidenceA
         integrity: { risk: state.integrityRisk, indicators: [], reasonCodes: [], evidenceReferences: [], requiresHumanReview: state.integrityRequiresReview },
         challengeScore: state.challengeScore, explanation: state.explanation,
       });
-      if (result.status === "unavailable") return { llmUnavailable: true, outcome: "human_review" as const,
-        verification: { status: "needs_human_review" as const, phase: "challenge" as const, updatedAt: new Date().toISOString() },
-        trace: [event("assessment", "llm_unavailable", { reason: result.reason })] };
+      if (result.status === "unavailable") {
+        // Deterministic fallback on the server-scored challenge only.
+        // A strong score with clean integrity may issue; anything else
+        // goes to a human. No LLM judgement is claimed in the trace.
+        const score = state.challengeScore ?? 0;
+        const outcome = state.integrityRequiresReview || score < 0.7 ? "human_review" as const
+          : state.evidenceScore < 0.35 ? "insufficient_evidence" as const
+            : state.evidenceConfidence < 0.55 || state.integrityRisk === "moderate" ? "issue_with_limitations" as const : "issue" as const;
+        return { llmUnavailable: true, outcome,
+          verification: { status: outcome === "human_review" ? "needs_human_review" as const : "verified" as const, phase: "complete" as const, updatedAt: new Date().toISOString() },
+          trace: [event("assessment", "llm_unavailable", { reason: result.reason, fallback: "deterministic_challenge_score", challengeScore: score, outcome })] };
+      }
       const recommendation = result.value.recommendation === "retry_different_task" && state.challengeRetries >= 1 ? "human_review" : result.value.recommendation;
       const outcome = recommendation === "retry_different_task" ? null
         : recommendation === "human_review" ? "human_review" as const

@@ -41,6 +41,8 @@ export default function Home() {
   const [explanation, setExplanation] = useState("");
   const [params, setParams] = useState({ threshold: "0", lower: "0", upper: "5" });
   const [credentialId, setCredentialId] = useState("demo-credential-v1");
+  const [identityToken, setIdentityToken] = useState("");
+  const [disclosureToken, setDisclosureToken] = useState("");
   const [verify, setVerify] = useState<Json | null>(null);
   const [queue, setQueue] = useState<Json[] | null>(null);
   const [metrics, setMetrics] = useState<Json | null>(null);
@@ -69,10 +71,17 @@ export default function Home() {
       <p className="hint">Stored only in this page session. Never sent anywhere except this app&apos;s API.</p></div>
   );
 
+  function rememberReviewCase(data: Json) {
+    if (typeof data.reviewCaseToken !== "string") return;
+    try {
+      const existing = JSON.parse(localStorage.getItem("verity-review-cases") ?? "[]") as string[];
+      localStorage.setItem("verity-review-cases", JSON.stringify([...new Set([...existing, data.reviewCaseToken])].slice(-20)));
+    } catch { /* page-session only */ }
+  }
   async function start() {
     if (!tokens.student) throw new Error("Enter the student demo token first.");
     const data = await api("/api/verification/start", tokens.student, { method: "POST", body: JSON.stringify({ personaId: persona }) });
-    setRun(data); setChallenge(obj(data.challenge).token ? obj(data.challenge) : null); setExplanation("");
+    setRun(data); rememberReviewCase(data); setChallenge(obj(data.challenge).token ? obj(data.challenge) : null); setExplanation("");
     setNotice(data.outcome === "challenge_required" ? "Evidence collected. Integrity checks completed. Live challenge is ready." : `Captain decision: ${text(data.outcome).replaceAll("_", " ")}.`);
   }
   async function submitChallenge() {
@@ -83,26 +92,29 @@ export default function Home() {
     if (op === "sum_values_above_threshold") submission.threshold = Number(params.threshold);
     else { submission.lower = Number(params.lower); submission.upper = Number(params.upper); }
     const data = await api("/api/challenge/submit", tokens.student, { method: "POST", body: JSON.stringify({ token: challenge.token, verificationId: run.verificationId, submission }) });
-    setRun({ ...run, outcome: data.finalDecision, trace: data.trace, credential: data.credential });
+    rememberReviewCase(data);
+    setRun({ ...run, outcome: data.finalDecision, trace: data.trace, credential: data.credential, metrics: obj(data.metrics).skillEvidence ? data.metrics : run.metrics });
     if (obj(data.challenge).token) { setChallenge(obj(data.challenge)); setExplanation(""); setNotice("Assessment requested a different task. New challenge issued; no credential yet."); }
     else {
       setChallenge(null);
       const cred = obj(data.credential);
-      if (cred.id) { setCredentialId(text(cred.id)); setNotice("Credential issued and signed on the server. Identity remains hidden until you grant disclosure."); }
+      if (cred.id) { setCredentialId(text(cred.id)); setIdentityToken(text(cred.identityToken)); setDisclosureToken(""); setNotice("Credential issued and signed on the server. Identity remains hidden until you grant disclosure."); }
       else setNotice(`Final decision: ${text(data.finalDecision).replaceAll("_", " ")}.`);
     }
   }
   async function loadVerify(disclose = false) {
     if (!tokens.verifier) throw new Error("Enter the verifier demo token first.");
     if (!credentialId.trim()) throw new Error("Enter a credential ID.");
-    const q = new URLSearchParams({ credentialId: credentialId.trim(), discloseIdentity: disclose ? "true" : "false", verifierId: "employer-demo" });
+    const q = new URLSearchParams({ credentialId: credentialId.trim(), discloseIdentity: disclose ? "true" : "false", verifierId: "employer-demo", ...(disclose && disclosureToken ? { disclosureToken } : {}) });
     setVerify(await api(`/api/credential/verify?${q}`, tokens.verifier));
   }
   async function grant() {
     if (!tokens.student) throw new Error("Enter the student demo token first.");
-    await api("/api/disclosure/grant", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, verifierId: "employer-demo", expiresAt: new Date(Date.now() + 86400000).toISOString() }) });
+    const granted = await api("/api/disclosure/grant", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, verifierId: "employer-demo", expiresAt: new Date(Date.now() + 86400000).toISOString(), ...(identityToken ? { identityToken } : {}) }) });
+    if (typeof granted.disclosureToken === "string") setDisclosureToken(granted.disclosureToken);
     setNotice("Identity disclosure granted to employer-demo for 24 hours.");
-    await loadVerify(true);
+    const q = new URLSearchParams({ credentialId: credentialId.trim(), discloseIdentity: "true", verifierId: "employer-demo", ...(typeof granted.disclosureToken === "string" ? { disclosureToken: granted.disclosureToken } : {}) });
+    if (tokens.verifier) setVerify(await api(`/api/credential/verify?${q}`, tokens.verifier));
   }
 
   const metricsObj = obj(run?.metrics), skill = obj(metricsObj.skillEvidence), confidence = obj(metricsObj.evidenceConfidence), integrity = obj(run?.integrity);
@@ -180,7 +192,7 @@ export default function Home() {
             {obj(run.credential).id && <section className="card">
               <div className="seal" aria-hidden="true"><div><b>VERIFIED</b><br /><span>SIGNED RECORD</span></div></div>
               <h3>Signed proof card</h3><p className="card-sub">Server-signed skill record. Identity stays hidden until you grant disclosure.</p>
-              <dl className="dl"><dt>Credential ID</dt><dd className="mono">{text(obj(run.credential).id)}</dd>
+              <dl className="dl"><dt>Credential token</dt><dd className="mono">{text(obj(run.credential).id).slice(0, 42)}… (signed, self-contained)</dd>
                 <dt>Identity</dt><dd>Hidden from employers until you grant disclosure</dd>
                 <dt>Signature</dt><dd className="mono">{text(obj(run.credential).signature).slice(0, 32)}…</dd></dl>
               <div className="row"><button className="btn secondary" onClick={() => setTab("employer")}>Verify as employer</button>
@@ -199,7 +211,7 @@ export default function Home() {
       {tab === "employer" && <section className="panel" style={{ maxWidth: 760 }}><h2>Verify a credential</h2>
         <p className="sub">Blind by default. Identity appears only when the student granted disclosure to employer-demo.</p>
         {tokenField("verifier", "Verifier token")}
-        <label htmlFor="cred">Credential ID</label>
+        <label htmlFor="cred">Credential ID or signed credential token</label>
         <input id="cred" value={credentialId} onChange={(e) => setCredentialId(e.target.value)} />
         <div className="row"><button className="btn" disabled={!!busy} onClick={() => act("verify", () => loadVerify(false))}>Verify blind</button>
           <button className="btn secondary" disabled={!!busy} onClick={() => act("verify2", () => loadVerify(true))}>Verify with disclosure</button></div>
@@ -220,24 +232,26 @@ export default function Home() {
       </section>}
 
       {tab === "reviewer" && <section className="panel"><h2>Human review queue</h2>
-        <p className="sub">Uncertain and flagged cases wait here. Reviewers see reason codes and evidence references.</p>
+        <p className="sub">Uncertain and flagged cases wait here, including seeded synthetic cases and cases from your student runs in this browser. Reviewers see reason codes and evidence references.</p>
         <div style={{ maxWidth: 420 }}>{tokenField("reviewer", "Reviewer token")}</div>
         <button className="btn" disabled={!!busy} onClick={() => act("queue", async () => {
           if (!tokens.reviewer) throw new Error("Enter the reviewer demo token first.");
-          setQueue(arr((await api("/api/review/queue", tokens.reviewer)).cases));
+          let caseTokens: string[] = [];
+          try { caseTokens = JSON.parse(localStorage.getItem("verity-review-cases") ?? "[]") as string[]; } catch { caseTokens = []; }
+          setQueue(arr((await api("/api/review/queue", tokens.reviewer, { method: "POST", body: JSON.stringify({ caseTokens }) })).cases));
         })}>Load queue</button>
         {queue !== null && (queue.length === 0 ? <div className="empty" style={{ marginTop: 16 }}>Queue is empty. Run a scripted or padded persona as a student to create a review case.</div>
           : <table style={{ marginTop: 16 }}><thead><tr><th>Verification</th><th>Reasons</th><th>Evidence</th><th>Decision</th></tr></thead>
             <tbody>{queue.map((c) => <tr key={text(c.verificationId)}><td className="mono">{text(c.verificationId).slice(0, 8)}…</td>
-              <td>{Array.isArray(c.reasons) ? [...new Set(c.reasons as string[])].join(", ") : "—"}</td>
+              <td>{text(c.displayName)}{c.seeded ? " · seeded synthetic" : ""}<br />{Array.isArray(c.reasons) ? [...new Set(c.reasons as string[])].join(", ") : "—"}</td>
               <td>{Array.isArray(c.evidenceReferences) ? `${c.evidenceReferences.length} records` : "—"}</td>
               <td><div className="row">
                 <button className="btn small" disabled={!!busy} onClick={() => act("decide", async () => {
-                  const d = await api("/api/review/decide", tokens.reviewer, { method: "POST", body: JSON.stringify({ verificationId: c.verificationId, decision: "issue_with_limitations" }) });
+                  const d = await api("/api/review/decide", tokens.reviewer, { method: "POST", body: JSON.stringify({ verificationId: c.verificationId, decision: "issue_with_limitations", caseToken: c.caseToken }) });
                   setNotice(`Reviewer decision recorded. Outcome: ${text(d.outcome).replaceAll("_", " ")}.`); setQueue(queue.filter((x) => x.verificationId !== c.verificationId));
                 })}>Issue with limitations</button>
                 <button className="btn small secondary" disabled={!!busy} onClick={() => act("decide2", async () => {
-                  await api("/api/review/decide", tokens.reviewer, { method: "POST", body: JSON.stringify({ verificationId: c.verificationId, decision: "continue_review" }) });
+                  await api("/api/review/decide", tokens.reviewer, { method: "POST", body: JSON.stringify({ verificationId: c.verificationId, decision: "continue_review", caseToken: c.caseToken }) });
                   setNotice("Case kept in review. Audit trace updated.");
                 })}>Keep in review</button></div></td></tr>)}</tbody></table>)}
       </section>}

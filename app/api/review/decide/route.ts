@@ -1,6 +1,7 @@
 import { DecisionSchema, apiState, auth, errorResponse, json, readJson, readReviewCaseToken } from "../../../../lib/api.ts";
 import { resumeVerification } from "../../../../lib/graph.ts";
 import { encodeCredentialToken, issueCredential, signStatelessToken } from "../../../../lib/credential.ts";
+import { recordAudit, recordCredential, recordReviewDecision } from "../../../../lib/db.ts";
 export async function POST(request: Request): Promise<Response> {
   if (!auth(request, "reviewer")) return errorResponse(403, "forbidden", "Reviewer authorization required.");
   const parsed = await readJson(request, DecisionSchema); if ("response" in parsed) return parsed.response;
@@ -36,7 +37,10 @@ export async function POST(request: Request): Promise<Response> {
     apiState.credentialOwners.set(issued.id, "student-demo");
     apiState.identities.set(issued.pseudonymousSubject, { pseudonymousSubject: issued.pseudonymousSubject, displayName });
     const identityToken = await signStatelessToken({ kind: "identity_claim", pseudonymousSubject: issued.pseudonymousSubject, displayName, owner: "student-demo", credentialId: issued.id });
+    await recordCredential(issued, "student-demo", displayName);
     credential = { id: await encodeCredentialToken(issued), credentialId: issued.id, signature: issued.signature, identityToken };
   }
+  await recordReviewDecision(parsed.value.verificationId, parsed.value.decision);
+  await recordAudit("reviewer-demo", "review_decided", parsed.value.verificationId, { decision: parsed.value.decision, outcome });
   return json({ verificationId: parsed.value.verificationId, outcome, synthetic: true, ...(credential ? { credential } : {}) });
 }

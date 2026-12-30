@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 type Json = Record<string, unknown>;
 const personas = [
@@ -67,12 +67,12 @@ export default function Home() {
   const [metrics, setMetrics] = useState<Json | null>(null);
   const [status, setStatus] = useState<Json | null>(null);
   const [busy, setBusy] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ message: string; scope: string } | null>(null);
   const [notice, setNotice] = useState("");
   const [consent, setConsent] = useState(false);
 
   useEffect(() => { api("/api/status", "").then(setStatus).catch(() => setStatus(null)); }, []);
-  useEffect(() => { api("/api/session", "").then((d) => setTokens((t) => ({ ...t, student: text(d.student), verifier: text(d.verifier) }))).catch(() => setError("We could not start your session. Please refresh the page.")); }, []);
+  useEffect(() => { api("/api/session", "").then((d) => setTokens((t) => ({ ...t, student: text(d.student), verifier: text(d.verifier) }))).catch(() => setError({ message: "We could not start your session. Please refresh the page.", scope: "global" })); }, []);
   useEffect(() => {
     if (!challenge) return;
     setSeconds(120);
@@ -80,11 +80,16 @@ export default function Home() {
     return () => clearInterval(id);
   }, [challenge]);
 
-  async function act(name: string, fn: () => Promise<void>) {
-    setBusy(name); setError(""); setNotice("");
-    try { await fn(); } catch (e) { setError(e instanceof Error ? e.message : "Something went wrong."); }
+  async function act(name: string, fn: () => Promise<void>, scope = "global") {
+    setBusy(name); setError(null); setNotice("");
+    try { await fn(); } catch (e) { setError({ message: e instanceof Error ? e.message : "Something went wrong.", scope }); }
     finally { setBusy(""); }
   }
+  function switchTab(id: string) { setTab(id); setError(null); setNotice(""); }
+  const errorBox = (scope: string) => error?.scope === scope ? (
+    <div className="notice bad" role="alert"><span>{error.message}</span>
+      <button type="button" className="notice-close" aria-label="Dismiss message" onClick={() => setError(null)}>×</button></div>
+  ) : null;
   const reviewerAccess = (
     <details className="access"><summary>Reviewer access</summary>
       <label htmlFor="reviewer-token">Reviewer key</label>
@@ -126,6 +131,7 @@ export default function Home() {
   }
   async function loadVerify(disclose = false) {
     if (!tokens.verifier) throw new Error("Your session is still starting. Try again in a moment.");
+    setVerify(null);
     if (!credentialId.trim()) throw new Error("Paste the proof card code first.");
     const q = new URLSearchParams({ credentialId: credentialId.trim(), discloseIdentity: disclose ? "true" : "false", verifierId: "employer-demo", ...(disclose && disclosureToken ? { disclosureToken } : {}) });
     setVerify(await api(`/api/credential/verify?${q}`, tokens.verifier));
@@ -134,6 +140,7 @@ export default function Home() {
     if (!tokens.student) throw new Error("Your session is still starting. Try again in a moment.");
     const granted = await api("/api/disclosure/grant", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, verifierId: "employer-demo", expiresAt: new Date(Date.now() + 86400000).toISOString(), ...(identityToken ? { identityToken } : {}) }) });
     if (typeof granted.disclosureToken === "string") setDisclosureToken(granted.disclosureToken);
+    setVerify(null);
     setNotice("This employer can now see your name for 24 hours.");
     const q = new URLSearchParams({ credentialId: credentialId.trim(), discloseIdentity: "true", verifierId: "employer-demo", ...(typeof granted.disclosureToken === "string" ? { disclosureToken: granted.disclosureToken } : {}) });
     if (tokens.verifier) setVerify(await api(`/api/credential/verify?${q}`, tokens.verifier));
@@ -153,12 +160,12 @@ export default function Home() {
       <div className="side-label">Menu</div>
       <nav className="tabs" aria-label="Main">
         {[["student", "My verification"], ["employer", "Verify a card"]].map(([id, label]) =>
-          <button key={id} aria-selected={tab === id} onClick={() => setTab(id)}>{icon(portalIcons[id])}{label}</button>)}
+          <button key={id} aria-selected={tab === id} onClick={() => switchTab(id)}>{icon(portalIcons[id])}{label}</button>)}
       </nav>
       <div className="side-label demo-label">Demo tools</div>
       <nav className="tabs demo-tabs" aria-label="Demo tools">
         {[["reviewer", "Review queue"], ["metrics", "How we test"]].map(([id, label]) =>
-          <button key={id} aria-selected={tab === id} onClick={() => setTab(id)}>{icon(portalIcons[id])}{label}</button>)}
+          <button key={id} aria-selected={tab === id} onClick={() => switchTab(id)}>{icon(portalIcons[id])}{label}</button>)}
       </nav>
       <div className="side-foot">
         <span className="synthetic"><span className={`dot ${status && obj(status.llm).configured ? "on" : ""}`} />Sample data for demonstration</span>
@@ -174,8 +181,8 @@ export default function Home() {
           {["Connect your work", "We check it", "One quick challenge", "Share your proof card"].map((label, i) =>
             <li key={label} className={step > i ? "done" : step === i ? "current" : ""}><span>{step > i ? "✓" : i + 1}</span>{label}</li>)}
         </ol></section>}
-      {error && <div className="notice bad" role="alert">{error}</div>}
-      {notice && <div className="notice ok" role="status">{notice}</div>}
+      {errorBox("global")}
+      {notice && <div className="notice ok" role="status"><span>{notice}</span><button type="button" className="notice-close" aria-label="Dismiss message" onClick={() => setNotice("")}>×</button></div>}
 
       {tab === "student" && <div className="grid">
         <section className="panel" aria-labelledby="start-h"><h2 id="start-h">Connect your work</h2>
@@ -212,12 +219,12 @@ export default function Home() {
             </section>
             {challenge && <section className="panel" aria-labelledby="ch-h"><div className="row between"><h2 id="ch-h">One quick check</h2>
               <span className={`timer ${seconds <= 30 ? "urgent" : ""}`} aria-live="polite"><span className="dot" />{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span></div>
-              <p className="sub">This short task shows the work is really yours. It is not an exam, and you have two minutes.</p><p>{text(challenge.prompt)}</p>
+              <p className="sub">This short task shows the work is really yours. It is not an exam, and you have two minutes.</p>{errorBox("challenge")}<p>{text(challenge.prompt)}</p>
               <p className="sub">Worked examples: {arr(challenge.visibleTests).map((t) => `numbers ${(Array.isArray(t.input) ? t.input.join(", ") : text(t.input))} → answer ${text(t.expected)}`).join(" · ")}</p>
               <label htmlFor="explanation">Explain your approach</label>
               <textarea id="explanation" value={explanation} onChange={(e) => setExplanation(e.target.value)} placeholder="In your own words: how did you solve it?" />
               <p className="hint">Your answer is checked automatically. A short explanation helps us understand your thinking.</p>
-              <button className="btn" disabled={!!busy || seconds === 0} onClick={() => act("challenge", submitChallenge)}>{seconds === 0 ? "Time is up — start again" : busy === "challenge" ? <><span className="spinner" />Checking…</> : "Submit answer"}</button>
+              <button className="btn" disabled={!!busy || seconds === 0} onClick={() => act("challenge", submitChallenge, "challenge")}>{seconds === 0 ? "Time is up — start again" : busy === "challenge" ? <><span className="spinner" />Checking…</> : "Submit answer"}</button>
             </section>}
             {obj(run.credential).id && <section className="card">
               <div className="seal" aria-hidden="true"><div><b>VERIFIED</b><br /><span>CHECKED WORK</span></div></div>
@@ -231,7 +238,7 @@ export default function Home() {
                 <dt>Your name</dt><dd>Hidden until you reveal it</dd>
 </dl>
               <div className="row"><button className="btn" onClick={() => act("copy", async () => { await navigator.clipboard.writeText(text(obj(run.credential).id)); setNotice("Proof card code copied. Share it with an employer."); })}>Copy share code</button>
-                <button className="btn secondary" onClick={() => setTab("employer")}>See employer view</button>
+                <button className="btn secondary" onClick={() => switchTab("employer")}>See employer view</button>
                 <button className="btn secondary" disabled={!!busy} onClick={() => { if (window.confirm("Share your name with this one employer for 24 hours?")) act("grant", grant); }}>Reveal my name</button>
                 <button className="btn secondary" disabled={!!busy} onClick={() => { if (window.confirm("Revoke this card? Employers will see it as no longer valid.")) act("revoke", async () => { await api("/api/credential/revoke", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, ...(identityToken ? { identityToken } : {}) }) }); setNotice("This card has been revoked. Employers will see it as no longer valid."); }); }}>Revoke card</button></div>
             </section>}
@@ -247,9 +254,9 @@ export default function Home() {
       {tab === "employer" && <section className="panel" style={{ maxWidth: 760 }}><h2>Verify a proof card</h2>
         <p className="sub">Paste a candidate's proof card code. You will see their verified work, not their name, unless they chose to reveal it.</p>
         <label htmlFor="cred">Proof card code</label>
-        <input id="cred" value={credentialId} onChange={(e) => setCredentialId(e.target.value)} placeholder="Paste the code the candidate shared" />
-        <div className="row"><button className="btn" disabled={!!busy} onClick={() => act("verify", () => loadVerify(false))}>Verify card</button>
-        <button className="btn secondary" disabled={!!busy} onClick={() => act("edited", async () => {
+        <input id="cred" value={credentialId} onChange={(e) => { setCredentialId(e.target.value); setVerify(null); }} placeholder="Paste the code the candidate shared" />
+        <div className="row"><button className="btn" disabled={!!busy} onClick={() => act("verify", () => loadVerify(false), "employer")}>Verify card</button>
+        <button className="btn secondary" disabled={!!busy} onClick={() => act("edited", async () => { setVerify(null);
           // Demo: change one word inside the card code, keep the old seal.
           // Verification must fail, showing edits cannot pass unnoticed.
           const parts = credentialId.trim().split(".");
@@ -261,8 +268,8 @@ export default function Home() {
           const q = new URLSearchParams({ credentialId: edited, discloseIdentity: "false", verifierId: "employer-demo" });
           setVerify(await api(`/api/credential/verify?${q}`, tokens.verifier));
           setNotice("One word was changed inside the card. Watch it fail the check.");
-        })}>Try an edited card</button></div>
-        <p className="hint">The candidate's name appears only if they chose to share it with you.</p>
+        }, "employer")}>Try an edited card</button></div>
+        <p className="hint">The candidate's name appears only if they chose to share it with you.</p>{errorBox("employer")}
         {verify && <div style={{ marginTop: 20 }}>
           <div className={`notice ${verify.valid ? "ok" : "bad"}`}><b>{verify.valid ? "This card is genuine and unchanged." : text(verify.reason) === "revoked" ? "This card has been revoked by its owner." : "This card could not be verified — it may have been edited."}</b></div>
           <dl className="dl">

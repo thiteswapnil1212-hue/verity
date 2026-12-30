@@ -12,7 +12,10 @@ type ValidatedResult<T> = { status: "available"; value: T } | LlmUnavailable;
 
 const runtime = globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } };
 
-export const LLM_TIMEOUT_MS = 15_000;
+// Bounded so two agents in one request (evidence + integrity) plus the
+// fallback provider stay well inside the serverless function limit.
+// Worst case per agent: 8s Groq timeout + 8s Gemini timeout.
+export const LLM_TIMEOUT_MS = 8_000;
 
 async function invokeWithTimeout(invoke: StructuredInvoker, correction: string, timeoutMs: number): Promise<unknown> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -65,7 +68,10 @@ export async function runStructured<T>(schema: z.ZodType<T>, prompt: string): Pr
       timeout: LLM_TIMEOUT_MS,
       maxRetries: 0,
       configuration: { baseURL: env.LLM_BASE_URL ?? "https://api.groq.com/openai/v1" },
-    }).withStructuredOutput(schema, { method: "json_schema" });
+    // Groq models such as llama-3.3-70b-versatile do not support strict
+    // json_schema response format; function calling is the supported
+    // structured-output path and the result is still Zod-validated.
+    }).withStructuredOutput(schema, { method: "function_calling" });
     providers.push({ provider: "groq", invoke: (correction) => model.invoke(`${prompt}\n${correction}`) });
   }
   if (env?.GEMINI_API_KEY) {

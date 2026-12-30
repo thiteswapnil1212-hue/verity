@@ -38,8 +38,12 @@ No Rings API is invented or claimed.
 ## Stack
 
 Next.js + TypeScript · LangGraph · Groq / Gemini · Zod · Vercel planned.
-Synthetic JSON fixtures for the MVP; PostgreSQL planned for production
-users, credential revocation, grants and audit history.
+Synthetic JSON fixtures for the MVP. PostgreSQL persistence is wired
+code-first (`lib/db.ts`, `db/migrations/001_init.sql`): set `DATABASE_URL`
+(server-side only, e.g. Neon via Vercel Storage) and verifications,
+credentials, disclosure grants, review cases, consent and audit events are
+stored durably; without it every flow falls back to signed stateless
+tokens and `/api/status` reports `database.configured: false` honestly.
 
 ## Setup
 
@@ -55,7 +59,8 @@ npm run start
 Environment variables (server-side only): `GROQ_API_KEY`, `LLM_BASE_URL`,
 `LLM_MODEL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VERITY_SIGNING_SECRET`
 (at least 32 characters), `VERITY_STUDENT_TOKEN`, `VERITY_REVIEWER_TOKEN`,
-`VERITY_VERIFIER_TOKEN`.
+`VERITY_VERIFIER_TOKEN`, and optionally `DATABASE_URL` (PostgreSQL;
+the schema is created idempotently on first use).
 
 ## Demo flow (UI)
 

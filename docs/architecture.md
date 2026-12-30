@@ -43,9 +43,9 @@ In production, challenge attempt consumption, identity grant lookup, and credent
 
 Treat all submitted records as untrusted. Validate them server-side with Zod, authorize access by subject and purpose, minimize stored personal information, and keep signing keys and secrets server-side. `server-only` protects the hidden challenge and signing modules from client-component imports. Never send secrets or held-out evaluation cases to browser bundles. HMAC signatures require safe environment configuration and operational key rotation; a missing/short secret fails signing and verification closed. Human review must be available for doubtful cases, and the system must not auto-reject.
 
-## Persistence for a database-free MVP
+## Persistence: PostgreSQL with stateless-token fallback
 
-The first local MVP can use in-memory or explicitly supplied fixture data for demonstrations. This is ephemeral, single-process storage: it is not durable, multi-user safe, auditable across restarts, or suitable for production personal records. A production deployment needs a reviewed database design, retention/deletion policy, access controls, backups, and audit logging. PostgreSQL is a planned option, not a Phase 1 dependency.
+`lib/db.ts` is the PostgreSQL data-access layer (`pg`, server-only, `DATABASE_URL` env). Schema lives in `db/migrations/001_init.sql` (users, consent_records, verifications, credentials, disclosure_grants, review_cases, audit_events) and is applied idempotently on first use, so connecting Neon in Vercel Storage needs no manual migration. Every helper is best-effort: with no `DATABASE_URL` or an unreachable database it returns false/undefined and routes fall back to the signed stateless-token flow, so the app works identically before and after the database is connected. `/api/status` reports `database: {configured, reachable}`. Production still needs a retention/deletion policy, access controls and backups beyond this schema.
 
 ## Phase 4 API contracts and decisions
 

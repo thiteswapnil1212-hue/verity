@@ -46,9 +46,25 @@ export type SyntheticPersona = {
   records: readonly ActivityRecord[];
 };
 
+export const HELD_OUT_LABELS = [
+  "genuine",
+  "irregular_genuine",
+  "shared_device",
+  "strong_low_consistency",
+  "weak_high_consistency",
+  "scripted",
+  "padded",
+  "edited",
+  "sync_mismatch",
+  "copied_work",
+] as const;
+export type HeldOutLabel = (typeof HELD_OUT_LABELS)[number];
+
 export type HeldOutCase = {
   id: string;
-  label: PersonaLabel;
+  label: HeldOutLabel;
+  /** Generator ground truth for evaluation only; never sent to the browser. */
+  manipulated: boolean;
   synthetic: true;
   records: readonly ActivityRecord[];
 };
@@ -137,16 +153,178 @@ export const SYNTHETIC_PERSONAS: readonly SyntheticPersona[] = PERSONA_LABELS.ma
   records: buildRecords(label, 202700 + index, "2026-11-30"),
 }));
 
-// Separate from persona records: distinct seeds, IDs, and date window.
-// Six labels receive ten independently generated cases each (60 total).
-export const SYNTHETIC_HELD_OUT_CASES: readonly HeldOutCase[] = PERSONA_LABELS.flatMap((label, labelIndex) =>
-  Array.from({ length: 10 }, (_, caseIndex) => {
-    const seed = 900_000 + labelIndex * 100 + caseIndex;
+/**
+ * Held-out evaluation set: 300 cases, 30 per archetype (150 genuine-side,
+ * 150 manipulated-side). This generator is deliberately independent from the
+ * persona recipes above and from the integrity detector: it uses a different
+ * PRNG (mulberry32), its own seed/ID namespace, an earlier date window, and
+ * per-case intensity parameters drawn before any record is produced. The
+ * detector's thresholds were not consulted while choosing these ranges, so
+ * subtle manipulation can be missed and unusual genuine work can be flagged;
+ * the resulting metrics are reported as measured, not tuned to 100%.
+ */
+function heldOutRandom(seed: number): Random {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 0x1_0000_0000;
+  };
+}
+
+const MANIPULATED_LABELS: ReadonlySet<HeldOutLabel> = new Set([
+  "scripted",
+  "padded",
+  "edited",
+  "sync_mismatch",
+  "copied_work",
+]);
+
+function buildHeldOutRecords(label: HeldOutLabel, seed: number, caseIndex: number): ActivityRecord[] {
+  const random = heldOutRandom(seed);
+  const between = (low: number, high: number): number => low + random() * (high - low);
+  const intBetween = (low: number, high: number): number => Math.floor(between(low, high + 1));
+
+  // Per-case intensity, drawn first so cases of one archetype differ in
+  // strength instead of all sitting on one side of a detector threshold.
+  const activeShare = between(0.35, 0.95);
+  const baseHours = between(1.5, 4.5);
+  const baseTasks = between(1.5, 5);
+  const baseDifficulty = between(1.5, 4.5);
+  // A scripted or copied profile is mostly template by definition, and a
+  // padded one inflates a large share of days; the low end of each range is
+  // the subtle version a detector can plausibly miss.
+  const templateShare = between(0.55, 1);
+  const paddingShare = between(0.45, 1);
+  const editCount = intBetween(0, 6); // edited records carrying provenance
+  const mismatchCount = intBetween(0, 6); // sync records that conflict
+  const template = {
+    hours: intBetween(3, 5),
+    tasks: intBetween(2, 4),
+    difficulty: intBetween(2, 4),
+    errors: intBetween(0, 1),
+    fixTimeMinutes: intBetween(15, 30),
+  };
+
+  // Earlier, staggered window than the personas (2026-11-30) so no held-out
+  // record shares a persona date either.
+  const start = new Date(Date.UTC(2025, 8, 1 + (caseIndex % 28)));
+
+  return Array.from({ length: 30 }, (_, index) => {
+    const date = new Date(start);
+    date.setUTCDate(start.getUTCDate() + index);
+    const active = random() < activeShare;
+    let hours = active ? Math.max(1, Math.round(baseHours + between(-1.5, 1.5))) : 0;
+    let tasks = active ? Math.max(0, Math.round(baseTasks + between(-1.5, 1.5))) : 0;
+    let difficulty = Math.min(5, Math.max(1, Math.round(baseDifficulty + between(-1, 1))));
+    let errors = active ? intBetween(0, 3) : 0;
+    let fixTimeMinutes = active ? intBetween(8, 70) : 0;
+    let witnessStatus: WitnessRecord["status"] = random() > 0.25 ? "confirmed" : "unavailable";
+    let edited = false;
+    let revisionCount = 0;
+
+    switch (label) {
+      case "genuine":
+        if (hours === 0) { hours = intBetween(1, 3); tasks = Math.max(1, tasks); }
+        break;
+      case "irregular_genuine":
+        // Job, illness, exams, shared internet: long gaps, then catch-up days.
+        if (random() < 0.5) { hours = 0; tasks = 0; errors = 0; fixTimeMinutes = 0; }
+        else { hours = intBetween(2, 8); tasks = intBetween(1, 7); }
+        break;
+      case "shared_device":
+        // Two people alternating on one machine: two interleaved patterns,
+        // witness often unavailable, an occasional conflicting witness.
+        if (index % 2 === 0) { hours = intBetween(1, 3); tasks = intBetween(1, 3); difficulty = intBetween(1, 3); }
+        else { hours = intBetween(3, 6); tasks = intBetween(3, 6); difficulty = intBetween(3, 5); }
+        witnessStatus = random() > 0.45 ? "confirmed" : "unavailable";
+        // Rarely, the other person's session leaves one conflicting witness.
+        if (caseIndex % 5 === 0 && index === 11) witnessStatus = "mismatch";
+        break;
+      case "strong_low_consistency":
+        // Skilled but sporadic: hard tasks, few errors, fast fixes, many gaps.
+        difficulty = intBetween(4, 5);
+        errors = intBetween(0, 1);
+        fixTimeMinutes = hours > 0 ? intBetween(5, 25) : 0;
+        if (random() < 0.45) { hours = 0; tasks = 0; errors = 0; fixTimeMinutes = 0; }
+        else tasks = intBetween(2, 6);
+        break;
+      case "weak_high_consistency":
+        // Beginner who shows up daily: easy tasks, many errors, slow fixes.
+        // Weak skill is not manipulation and must not be flagged as such.
+        hours = intBetween(2, 4);
+        tasks = intBetween(1, 3);
+        difficulty = intBetween(1, 2);
+        errors = intBetween(2, 5);
+        fixTimeMinutes = intBetween(40, 90);
+        break;
+      case "scripted":
+        if (random() < templateShare) {
+          ({ hours, tasks, difficulty, errors, fixTimeMinutes } = template);
+        }
+        break;
+      case "padded":
+        if (random() < paddingShare) {
+          hours = intBetween(6, 10);
+          tasks = intBetween(0, 1);
+        }
+        break;
+      case "edited":
+        // Only some edited cases carry visible provenance; a single quiet
+        // revision leaves no metadata for the detector to see.
+        if (index < editCount) {
+          hours = Math.min(10, hours + intBetween(2, 4));
+          edited = true;
+          revisionCount = intBetween(2, 4);
+        } else if (index === editCount) {
+          hours = Math.min(10, hours + 2);
+          revisionCount = 1;
+        }
+        break;
+      case "sync_mismatch":
+        if (index < mismatchCount) witnessStatus = "mismatch";
+        else if (random() < 0.4) witnessStatus = "unavailable";
+        break;
+      case "copied_work":
+        // Same task shape repeated from someone else's work, hours varied
+        // to look natural, so full-record repetition is only partial.
+        if (random() < templateShare) {
+          tasks = template.tasks;
+          difficulty = template.difficulty;
+          errors = template.errors;
+          fixTimeMinutes = template.fixTimeMinutes;
+          hours = random() < 0.7 ? template.hours : Math.max(1, template.hours + intBetween(-1, 1));
+        }
+        break;
+    }
+
     return {
-      id: `heldout-${labelIndex + 1}-${caseIndex + 1}`,
+      date: date.toISOString().slice(0, 10),
+      hours,
+      tasks,
+      difficulty,
+      errors,
+      fixTimeMinutes,
+      witnessRecord: {
+        status: witnessStatus,
+        reference: `heldout-witness-${seed}-${index + 1}`,
+      },
+      ...(edited || revisionCount > 0 ? { edited, revisionCount } : {}),
+    };
+  });
+}
+
+export const SYNTHETIC_HELD_OUT_CASES: readonly HeldOutCase[] = HELD_OUT_LABELS.flatMap((label, labelIndex) =>
+  Array.from({ length: 30 }, (_, caseIndex) => {
+    const seed = 7_400_000 + labelIndex * 10_000 + caseIndex * 37;
+    return {
+      id: `heldout-v2-${labelIndex + 1}-${caseIndex + 1}`,
       label,
+      manipulated: MANIPULATED_LABELS.has(label),
       synthetic: true as const,
-      records: buildRecords(label, seed, "2026-12-01"),
+      records: buildHeldOutRecords(label, seed, caseIndex),
     };
   }),
 );

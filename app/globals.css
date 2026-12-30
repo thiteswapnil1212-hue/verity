@@ -554,3 +554,36 @@ th{font-size:11.5px}
 .demo-tabs button{font-size:13px;padding:8px 13px;color:#8b96a1}
 .lp-scores strong{white-space:nowrap}
 @media(max-width:1200px){.lp-scores strong{font-size:28px}}
+
+/* ---------- Landing v3: simple story, big text ---------- */
+.lp-lede{font-size:20px;line-height:1.6}
+.lp-story h2{font-size:clamp(34px,4vw,52px);font-weight:600;line-height:1.1;margin:0 0 20px;max-width:820px}
+.lp-big{font-size:20px;line-height:1.65;color:#33404c;max-width:780px;margin:0 0 28px}
+.lp-big.light{color:#c3cdd6}
+.lp-versus{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:8px}
+.lp-versus div{background:#fff;border:1px solid #dde2e7;border-radius:16px;padding:28px}
+.lp-versus div.good{border-top:5px solid #a3e635}
+.lp-versus h3{font-size:24px;font-weight:600;margin:0 0 10px}
+.lp-versus p{font-size:17.5px;line-height:1.65;color:#47525e;margin:0}
+.lp-steps3{list-style:none;padding:0;margin:10px 0 30px;display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.lp-steps3 li{background:#f7f8f9;border:1px solid #e2e7ea;border-radius:16px;padding:28px}
+.lp-steps3 li>span{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#11161c;color:#a3e635;font-family:"Clash Display",var(--font-display-fallback),sans-serif;font-size:20px;font-weight:600;margin-bottom:18px}
+.lp-steps3 h3{font-size:23px;font-weight:600;margin:0 0 10px}
+.lp-steps3 p{font-size:17.5px;line-height:1.65;color:#47525e;margin:0}
+.lp-sees{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin:0 0 32px;border-top:1px solid #242e38;border-bottom:1px solid #242e38}
+.lp-sees div{padding:24px 24px 24px 0}
+.lp-sees div+div{border-left:1px solid #242e38;padding-left:24px}
+.lp-sees strong{display:block;font-family:"Clash Display",var(--font-display-fallback),sans-serif;font-size:26px;font-weight:600;color:#fff;margin-bottom:6px}
+.lp-sees span{color:#9fb0bf;font-size:16.5px;line-height:1.55}
+.lp-privacy{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin:0 0 28px}
+.lp-privacy h3{font-size:21px;font-weight:600;margin:0 0 9px}
+.lp-privacy p{font-size:17px;line-height:1.65;color:#47525e;margin:0}
+.lp-method.dark{color:#5d6874;font-size:15.5px}
+.lp-faq2 summary{font-size:19px}
+.lp-faq2 details p{font-size:17px}
+@media(max-width:820px){
+  .lp-versus,.lp-steps3,.lp-sees,.lp-privacy{grid-template-columns:1fr}
+  .lp-sees div+div{border-left:none;padding-left:0;border-top:1px solid #242e38}
+  .lp-big{font-size:18.5px}
+  .lp-lede{font-size:18.5px}
+}

@@ -181,3 +181,47 @@ export function credentialSummary(credential: Credential, language: "en" | "hi")
     doesNotProve: ["The person's identity by itself", "Future performance or ability in every context", "Independent confirmation of the underlying evidence"],
   };
 }
+
+// --- Stateless signed tokens -------------------------------------------------
+// Serverless instances do not share memory, so anything a later request must
+// verify travels as an HMAC-signed token instead of a server-side lookup.
+// The payload is readable (not encrypted): never put identity or secrets in
+// a credential token. Identity travels only in its own disclosure token,
+// which the student grants to one named verifier.
+export type StatelessTokenPayload = Record<string, unknown> & { kind: string; expiresAt?: string };
+
+export async function signStatelessToken(payload: StatelessTokenPayload): Promise<string> {
+  const body = encodeBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+  const signature = await crypto.subtle.sign("HMAC", await signingKey(), new TextEncoder().encode(body));
+  return `${body}.${encodeBase64Url(new Uint8Array(signature))}`;
+}
+
+export async function verifyStatelessToken(token: string, kind: string, now = new Date()): Promise<StatelessTokenPayload | undefined> {
+  const [body, signature, ...rest] = token.split(".");
+  if (!body || !signature || rest.length > 0) return undefined;
+  const signatureBytes = decodeBase64Url(signature);
+  if (signatureBytes === undefined) return undefined;
+  const valid = await crypto.subtle.verify("HMAC", await signingKey(), signatureBytes, new TextEncoder().encode(body));
+  if (!valid) return undefined;
+  const payloadBytes = decodeBase64Url(body);
+  if (payloadBytes === undefined) return undefined;
+  let payload: unknown;
+  try { payload = JSON.parse(new TextDecoder().decode(payloadBytes)); } catch { return undefined; }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return undefined;
+  const record = payload as StatelessTokenPayload;
+  if (record.kind !== kind) return undefined;
+  if (record.expiresAt !== undefined && Date.parse(record.expiresAt) <= now.getTime()) return undefined;
+  return record;
+}
+
+export async function encodeCredentialToken(credential: Credential): Promise<string> {
+  return signStatelessToken({ kind: "credential", credential });
+}
+
+export async function decodeCredentialToken(token: string): Promise<Credential | undefined> {
+  if (!token.includes(".")) return undefined;
+  const payload = await verifyStatelessToken(token, "credential");
+  if (!payload) return undefined;
+  const parsed = CredentialSchema.safeParse(payload.credential);
+  return parsed.success ? parsed.data : undefined;
+}

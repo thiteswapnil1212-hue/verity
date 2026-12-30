@@ -163,7 +163,20 @@ export async function evaluateChallengeAttempt(
 
   // Consume before scoring so retries cannot replay a token after an error.
   store.attempts.set(tokenDigest, ChallengeAttemptTokenSchema.parse({ ...attempt, consumedAt: now.toISOString() }));
+  return scoreSubmission(variant, parsed.data);
+}
 
+/** Stateless scoring for signed attempt tokens (no server-side attempt row). */
+export function evaluateChallengeSubmission(challengeId: string, submission: unknown): { result: ChallengeResult; breakdown: ChallengeScoreBreakdown; explanation: string } {
+  const variant = TASK_VARIANTS.get(challengeId);
+  if (variant === undefined) throw new Error("The challenge variant is unavailable.");
+  const parsed = variant.submissionSchema.safeParse(submission);
+  if (!parsed.success || parsed.data.operation !== variant.operation) throw new Error("The bounded challenge submission is invalid.");
+  return scoreSubmission(variant, parsed.data);
+}
+
+function scoreSubmission(variant: TaskVariant, submission: ChallengeSubmission): { result: ChallengeResult; breakdown: ChallengeScoreBreakdown; explanation: string } {
+  const parsed = { data: submission };
   const correctCount = variant.hiddenCases.filter((testCase) =>
     variant.run(testCase, parsed.data) === testCase.expected,
   ).length;

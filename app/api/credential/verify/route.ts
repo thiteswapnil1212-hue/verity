@@ -3,6 +3,7 @@ import { seedDemoCredential } from "../../../../lib/api.ts";
 import { credentialSummary, decodeCredentialToken, verifyCredential, discloseIdentity, verifyStatelessToken } from "../../../../lib/credential.ts";
 import { credentialRevoked, findCredential, findGrantDisplayName, grantRevoked, recordAudit } from "../../../../lib/db.ts";
 export async function GET(request: Request): Promise<Response> {
+  const verifyStarted = performance.now();
   const verifier = auth(request, "verifier"); if (!verifier) return errorResponse(401, "unauthorized", "Verifier authorization required.");
   if (!(await rateLimit(request, "credential-verify", 120))) return tooMany();
   const query = CredentialQuerySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams)); if (!query.success) return errorResponse(400, "invalid_input", "Credential query is invalid.");
@@ -20,6 +21,7 @@ export async function GET(request: Request): Promise<Response> {
     credential: { id: credential.id, issuer: credential.issuer, pseudonymousSubject: credential.pseudonymousSubject, skill: credential.skill, evidencePeriod: credential.evidencePeriod, confidence: credential.confidence, integrityStatus: credential.integrityStatus, issuedAt: credential.issuedAt, expiresAt: credential.expiresAt, version: credential.version },
     summaries: { en: credentialSummary(credential, "en"), hi: credentialSummary(credential, "hi") },
     fieldsDisclosed: [...credentialFields],
+    verificationTimeMs: Math.round(performance.now() - verifyStarted),
   };
   if (query.data.discloseIdentity === "true" && query.data.verifierId) {
     // Signed disclosure grant token (stateless) takes precedence.

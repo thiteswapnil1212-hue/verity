@@ -29,7 +29,7 @@ function pool(): Pool | undefined {
   runtime.__verityPool ??= new Pool({
     connectionString: url,
     // Neon requires TLS; local Postgres usually does not offer it.
-    ssl: /neon\.tech|sslmode=require/u.test(url) ? { rejectUnauthorized: false } : undefined,
+    ssl: /neon\.tech|sslmode=require/u.test(url) ? { rejectUnauthorized: true } : undefined,
     max: 3,
     connectionTimeoutMillis: 3000,
     query_timeout: 5000,

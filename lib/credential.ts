@@ -177,8 +177,8 @@ export function credentialSummary(credential: Credential, language: "en" | "hi")
   return {
     language,
     summary: `This card summarizes verified ${credential.skill} work from ${credential.evidencePeriod.start} to ${credential.evidencePeriod.end}. The name is shown only if the student chooses to reveal it.`,
-    proves: ["A summary of skill evidence for the stated evidence period", "The recorded confidence level and integrity status"],
-    doesNotProve: ["The person's identity by itself", "Future performance or ability in every context", "Independent confirmation of the underlying evidence"],
+    proves: ["What work was done, and when", "How sure we are, and whether anything looked automated or edited"],
+    doesNotProve: ["Who the person is, by itself", "Future performance or ability in every situation", "Every tool the student used — we checked the records given to us"],
   };
 }
 

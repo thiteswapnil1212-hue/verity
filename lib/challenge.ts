@@ -35,7 +35,7 @@ const TASK_VARIANTS: ReadonlyMap<string, TaskVariant> = new Map([
     id: "bounded-positive-sum-v1",
     rubricVersion: "bounded-positive-sum-rubric-v1",
     operation: "sum_values_above_threshold",
-    prompt: "Submit operation sum_values_above_threshold with threshold 0: sum only values above zero. Explain positive, zero, empty and negative handling.",
+    prompt: "Add only the numbers above zero. For example, 3, -2 and 5 make 8. In your own words, explain what you do with zero, negative numbers and an empty list.",
     visibleExamples: [{ input: [2, 4, 1], expected: 7 }, { input: [-3, 5], expected: 5 }],
     explanationConcepts: ["positive", "zero", "empty", "negative"],
     submissionSchema: SubmissionSchema,
@@ -56,7 +56,7 @@ const TASK_VARIANTS: ReadonlyMap<string, TaskVariant> = new Map([
   ["bounded-range-count-v1", {
     id: "bounded-range-count-v1", rubricVersion: "bounded-range-count-rubric-v1", submissionSchema: SubmissionSchema,
     operation: "count_values_in_range",
-    prompt: "Submit operation count_values_in_range with lower 0 and upper 5: count values inside the inclusive range. Explain lower, upper, inclusive and empty handling.",
+    prompt: "Count how many numbers are from 0 to 5, including 0 and 5. In your own words, explain what you do with numbers outside that range and an empty list.",
     visibleExamples: [{ input: [1, 4, 9], expected: 2 }, { input: [0, 5, 6], expected: 2 }],
     explanationConcepts: ["lower", "upper", "inclusive", "empty"],
     hiddenCases: [
@@ -69,7 +69,7 @@ const TASK_VARIANTS: ReadonlyMap<string, TaskVariant> = new Map([
   ["clamped-sum-v1", {
     id: "clamped-sum-v1", rubricVersion: "clamped-sum-rubric-v1", submissionSchema: SubmissionSchema,
     operation: "sum_clamped_values",
-    prompt: "Submit operation sum_clamped_values with lower 0 and upper 5: clamp each value into the range, then sum. Explain clamp, lower, upper and empty handling.",
+    prompt: "First bring every number into the range 0 to 5 — anything below 0 becomes 0, anything above 5 becomes 5 — then add them up. In your own words, explain your steps.",
     visibleExamples: [{ input: [-4, 3, 9], expected: 8 }, { input: [2, 2], expected: 4 }],
     explanationConcepts: ["clamp", "lower", "upper", "empty"],
     hiddenCases: [

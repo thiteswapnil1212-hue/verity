@@ -3,8 +3,9 @@ import { SYNTHETIC_PERSONAS } from "../../../../lib/data.ts";
 import { calculateMetrics } from "../../../../lib/metrics.ts";
 import { assessIntegrity } from "../../../../lib/integrity.ts";
 import { runVerification } from "../../../../lib/graph.ts";
-import { apiState, auth, errorResponse, json, readJson } from "../../../../lib/api.ts";
-import { CHALLENGE_ID, issueChallengeAttempt, visibleChallenge } from "../../../../lib/challenge.ts";
+import { apiState, auth, errorResponse, json, makeReviewCaseToken, readJson } from "../../../../lib/api.ts";
+import { signStatelessToken } from "../../../../lib/credential.ts";
+import { CHALLENGE_ID, visibleChallenge } from "../../../../lib/challenge.ts";
 import type { VerificationInput } from "../../../../lib/graph.ts";
 // Evidence + integrity agents with provider fallback need more than the
 // default function budget; LLM calls themselves are timeout-bounded.
@@ -29,10 +30,18 @@ export async function POST(request: Request): Promise<Response> {
   const challenge = visibleChallenge(CHALLENGE_ID);
   let attempt: { token: string; expiresAt: string } | undefined;
   if (challengeRequired && challenge) {
-    attempt = await issueChallengeAttempt(apiState.challenges, subject, new Date(), 30 * 60 * 1000, challenge.id);
-    apiState.tokenVerification.set(attempt.token, id);
+    // Signed attempt token: verifiable on any serverless instance, carries
+    // the context needed to finish without shared memory.
+    const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+    const token = await signStatelessToken({ kind: "challenge_attempt", verificationId: id, personaId: persona.id, displayName: `Synthetic ${persona.label.replaceAll("_", " ")} persona`, subject, challengeId: challenge.id, retries: 0, expiresAt });
+    attempt = { token, expiresAt };
+    apiState.tokenVerification.set(token, id);
   }
-  const row = { id, subject, persona: persona.id, displayName: `Synthetic ${persona.label.replaceAll("_", " ")} persona`, outcome: challengeRequired ? "challenge_required" : result.outcome ?? "human_review", trace: result.trace, reasons: result.trace.map((event) => event.event), evidenceReferences: records.map((record) => `activity:${record.id}`) };
+  const integrity = assessIntegrity({ records });
+  const row = { id, subject, persona: persona.id, displayName: `Synthetic ${persona.label.replaceAll("_", " ")} persona`, outcome: challengeRequired ? "challenge_required" : result.outcome ?? "human_review", trace: result.trace, reasons: integrity.reasonCodes.length ? [...integrity.reasonCodes] : result.trace.map((event) => event.event), evidenceReferences: records.map((record) => `activity:${record.id}`) };
   apiState.verifications.set(id, row);
-  return json({ synthetic: true, personaId: persona.id, metrics, integrity: assessIntegrity({ records }), evidence: persona.records.map((r) => ({ date: r.date, hours: r.hours, tasks: r.tasks, difficulty: r.difficulty, errors: r.errors, witnessStatus: r.witnessRecord.status })), verificationId: id, traceId: row.trace.at(-1)?.id ?? id, outcome: row.outcome, ...(attempt && challenge ? { challenge: { challengeId: challenge.id, operation: challenge.operation, prompt: challenge.prompt, visibleTests: challenge.visibleExamples, ...attempt } } : {}), trace: row.trace });
+  const reviewCaseToken = row.outcome === "human_review"
+    ? await makeReviewCaseToken({ verificationId: id, personaId: persona.id, displayName: row.displayName, reasons: row.reasons, evidenceReferences: row.evidenceReferences, synthetic: true })
+    : undefined;
+  return json({ synthetic: true, personaId: persona.id, metrics, integrity, ...(reviewCaseToken ? { reviewCaseToken } : {}), evidence: persona.records.map((r) => ({ date: r.date, hours: r.hours, tasks: r.tasks, difficulty: r.difficulty, errors: r.errors, witnessStatus: r.witnessRecord.status })), verificationId: id, traceId: row.trace.at(-1)?.id ?? id, outcome: row.outcome, ...(attempt && challenge ? { challenge: { challengeId: challenge.id, operation: challenge.operation, prompt: challenge.prompt, visibleTests: challenge.visibleExamples, ...attempt } } : {}), trace: row.trace });
 }

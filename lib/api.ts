@@ -5,9 +5,9 @@ import { createChallengeAttemptStore, type ChallengeAttemptStore } from "./chall
 import type { Credential, IdentityClaim, IdentityDisclosureGrant, TraceEvent } from "./contracts.ts";
 
 export type VerificationRow = { id: string; subject: string; persona: string; displayName: string; outcome: string; trace: TraceEvent[]; credentialId?: string; reasons: string[]; evidenceReferences: string[] };
-export type ApiState = { challenges: ChallengeAttemptStore; verifications: Map<string, VerificationRow>; credentials: Map<string, Credential>; identities: Map<string, IdentityClaim>; grants: Map<string, IdentityDisclosureGrant>; credentialOwners: Map<string, string>; challengeRetryCounts: Map<string, number>; tokenVerification: Map<string, string>; seeded: boolean };
+export type ApiState = { challenges: ChallengeAttemptStore; verifications: Map<string, VerificationRow>; credentials: Map<string, Credential>; identities: Map<string, IdentityClaim>; grants: Map<string, IdentityDisclosureGrant>; credentialOwners: Map<string, string>; challengeRetryCounts: Map<string, number>; tokenVerification: Map<string, string>; consumedChallengeTokens: Set<string>; seeded: boolean };
 const globalState = globalThis as typeof globalThis & { __verityApiState?: ApiState };
-export const apiState: ApiState = globalState.__verityApiState ??= { challenges: createChallengeAttemptStore(), verifications: new Map(), credentials: new Map(), identities: new Map(), grants: new Map(), credentialOwners: new Map(), challengeRetryCounts: new Map(), tokenVerification: new Map(), seeded: false };
+export const apiState: ApiState = globalState.__verityApiState ??= { challenges: createChallengeAttemptStore(), verifications: new Map(), credentials: new Map(), identities: new Map(), grants: new Map(), credentialOwners: new Map(), challengeRetryCounts: new Map(), tokenVerification: new Map(), consumedChallengeTokens: new Set(), seeded: false };
 
 const runtime = globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } };
 export function auth(request: Request, role: "student" | "reviewer" | "verifier"): string | undefined {
@@ -18,10 +18,11 @@ export function auth(request: Request, role: "student" | "reviewer" | "verifier"
 
 export const PersonaRequestSchema = z.object({ personaId: z.enum(["persona-genuine", "persona-edited", "persona-scripted", "persona-padded", "persona-irregular_genuine", "persona-sync_mismatch"]) });
 export const ChallengeStartSchema = z.object({ challengeId: z.enum(["bounded-positive-sum-v1", "bounded-range-count-v1", "clamped-sum-v1"]) });
-export const ChallengeSubmitSchema = z.object({ token: z.string().min(20).max(200), verificationId: z.string().min(1), submission: z.unknown() });
-export const GrantSchema = z.object({ credentialId: z.string().min(1), verifierId: z.string().min(1).max(100), expiresAt: z.string().datetime() });
-export const DecisionSchema = z.object({ verificationId: z.string().min(1), decision: z.enum(["issue_with_limitations", "continue_review"]) });
-export const CredentialQuerySchema = z.object({ credentialId: z.string().min(1), discloseIdentity: z.enum(["true", "false"]).default("false"), verifierId: z.string().optional() });
+export const ChallengeSubmitSchema = z.object({ token: z.string().min(20).max(6000), verificationId: z.string().min(1), submission: z.unknown() });
+export const GrantSchema = z.object({ credentialId: z.string().min(1).max(6000), verifierId: z.string().min(1).max(100), expiresAt: z.string().datetime(), identityToken: z.string().max(6000).optional() });
+export const DecisionSchema = z.object({ verificationId: z.string().min(1), decision: z.enum(["issue_with_limitations", "continue_review"]), caseToken: z.string().max(6000).optional() });
+export const QueueSchema = z.object({ caseTokens: z.array(z.string().max(6000)).max(50).default([]) });
+export const CredentialQuerySchema = z.object({ credentialId: z.string().min(1).max(6000), discloseIdentity: z.enum(["true", "false"]).default("false"), verifierId: z.string().optional(), disclosureToken: z.string().max(6000).optional() });
 
 export function json(data: unknown, status = 200): Response { return Response.json(data, { status }); }
 export function errorResponse(status: number, code: string, message: string): Response { return json({ error: { code, message } }, status); }
@@ -43,4 +44,48 @@ export async function seedDemoCredential(): Promise<Credential | undefined> {
   apiState.credentialOwners.set(credential.id, "student-demo");
   apiState.identities.set(credential.pseudonymousSubject, { pseudonymousSubject: credential.pseudonymousSubject, displayName: "Synthetic Genuine Persona" });
   return credential;
+}
+
+export type ReviewCase = { verificationId: string; personaId: string; displayName: string; reasons: string[]; evidenceReferences: string[]; synthetic: true; seeded?: boolean };
+
+export async function makeReviewCaseToken(reviewCase: ReviewCase): Promise<string> {
+  const { signStatelessToken } = await import("./credential.ts");
+  return signStatelessToken({ kind: "review_case", ...reviewCase, expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString() });
+}
+
+export async function readReviewCaseToken(token: string): Promise<ReviewCase | undefined> {
+  const { verifyStatelessToken } = await import("./credential.ts");
+  const payload = await verifyStatelessToken(token, "review_case");
+  if (!payload || typeof payload.verificationId !== "string") return undefined;
+  return {
+    verificationId: payload.verificationId,
+    personaId: typeof payload.personaId === "string" ? payload.personaId : "unknown",
+    displayName: typeof payload.displayName === "string" ? payload.displayName : "Synthetic persona",
+    reasons: Array.isArray(payload.reasons) ? payload.reasons.filter((x): x is string => typeof x === "string") : [],
+    evidenceReferences: Array.isArray(payload.evidenceReferences) ? payload.evidenceReferences.filter((x): x is string => typeof x === "string") : [],
+    synthetic: true,
+    ...(payload.seeded === true ? { seeded: true } : {}),
+  };
+}
+
+/** Deterministic seeded synthetic cases so the reviewer queue is never
+ *  empty just because a serverless instance restarted. Clearly labelled. */
+export async function seededReviewCases(): Promise<Array<ReviewCase & { caseToken: string }>> {
+  const [{ SYNTHETIC_PERSONAS }, { assessIntegrity }] = await Promise.all([import("./data.ts"), import("./integrity.ts")]);
+  const cases: Array<ReviewCase & { caseToken: string }> = [];
+  for (const persona of SYNTHETIC_PERSONAS.filter((entry) => entry.label === "scripted" || entry.label === "padded")) {
+    const records = persona.records.map((r, i) => ({ ...r, id: `${persona.id}-${i}`, witnessStatus: r.witnessRecord.status, edited: r.edited, revisionCount: r.revisionCount }));
+    const integrity = assessIntegrity({ records });
+    const reviewCase: ReviewCase = {
+      verificationId: `seeded-review-${persona.label}`,
+      personaId: persona.id,
+      displayName: `Synthetic ${persona.label} persona (seeded)`,
+      reasons: [...integrity.reasonCodes],
+      evidenceReferences: records.map((record) => `activity:${record.id}`),
+      synthetic: true,
+      seeded: true,
+    };
+    cases.push({ ...reviewCase, caseToken: await makeReviewCaseToken(reviewCase) });
+  }
+  return cases;
 }

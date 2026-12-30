@@ -76,8 +76,11 @@ persona and run verification. The same flow is available over the API:
    the Captain; a retry request returns a new task, never a credential.
 4. Issued credential verifies blind via `GET /api/credential/verify`;
    `POST /api/disclosure/grant` lets the owner reveal identity to one verifier.
-5. `GET /api/metrics` reports held-out synthetic precision, recall and
-   false-positive/false-negative rates, labelled synthetic.
+5. `GET /api/metrics` reports precision, recall, false-positive/negative
+   and human-review rates over 300 held-out synthetic cases (ten archetypes,
+   including irregular, shared-device and copied work), labelled synthetic.
+   The generator is independent of the detector, so the numbers are not
+   tuned to 100%.
 
 ## Limitations
 

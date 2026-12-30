@@ -58,7 +58,7 @@ All handlers use JSON error envelopes `{ error: { code, message } }`, validate b
 - `POST /api/disclosure/grant`: student bearer plus `{ verifierId, expiresAt }`; records a single-viewer grant.
 - `GET /api/review/queue` and `POST /api/review/decide`: reviewer bearer only; return reason/reference data and record a review decision.
 - `GET /api/trace?verificationId=...`: student owner or reviewer; returns structured trace events.
-- `GET /api/metrics`: reviewer bearer; recomputes confusion metrics from the 60 held-out synthetic cases and labels the result synthetic.
+- `GET /api/metrics`: reviewer bearer; recomputes confusion metrics (precision, recall, false-positive/negative and human-review rates, per-archetype breakdown) from the 300 held-out synthetic cases and labels the result synthetic.
 - `GET /api/status`: public non-secret service/configuration status.
 
 `lib/api.ts` keeps a process-global in-memory cache and deterministically seeds the demo credential from `VERITY_SIGNING_SECRET`, but cross-request state no longer depends on it: credentials, identity claims, disclosure grants, challenge attempts and human-review cases are HMAC-signed stateless tokens (`lib/credential.ts`) that any instance can verify, and the reviewer queue includes labelled seeded synthetic cases plus signed case tokens carried by the client. Token payloads are readable, so identity never rides inside the credential token. Production still needs durable transactional storage for revocation, replay protection, audit logs and traces. Scores in requests are not used; metrics are recomputed server-side. No handler returns hidden challenge cases or secret values.
@@ -83,9 +83,9 @@ Phase 3 limitations: synthetic inputs do not validate agent quality; model behav
 
 ## Synthetic data generation and limitations
 
-`lib/data.ts` labels every fixture synthetic. Six persona recipes create 30 daily records apiece, and a separate generator pass creates 60 held-out cases (ten per known archetype) with independent seeds, IDs, and a separate date window. Each record includes date, hours, tasks, difficulty, errors, fix time, and a witness record. The generator is reproducible and intentionally simple so its assumptions are inspectable.
+`lib/data.ts` labels every fixture synthetic. Six persona recipes create 30 daily records apiece, and a separate, independent generator creates 300 held-out cases (30 per archetype across ten archetypes: genuine, irregular genuine, shared device, strong-but-inconsistent, weak-but-consistent, scripted, padded, edited, sync mismatch and copied work) with its own PRNG, seed/ID namespace, an earlier staggered date window, and per-case intensity parameters. The detector thresholds were not consulted while choosing generator ranges, so subtle manipulation is missed and unusual genuine work is flagged; metrics are reported as measured. Each record includes date, hours, tasks, difficulty, errors, fix time, and a witness record. The generator is reproducible and intentionally simple so its assumptions are inspectable.
 
-These cases are not real observations, not a representative sample, and not validated indicators of dishonesty. Archetype labels are generator labels, not ground truth about a real person. Shared recipe structure means the held-out set is only separated from direct record reuse; it does not establish scientific independence or model generalization. Do not use these fixtures for real decisions or make performance claims from them. Keep held-out cases server-side if a client application is added.
+These cases are not real observations, not a representative sample, and not validated indicators of dishonesty. Archetype labels are generator labels, not ground truth about a real person. The held-out generator is code-independent from the persona recipes and the detector, which prevents direct record reuse and threshold leakage, but it does not establish scientific independence or model generalization. Do not use these fixtures for real decisions or make performance claims from them. Keep held-out cases server-side if a client application is added.
 
 ## Audit fixes (pre-Phase 5)
 

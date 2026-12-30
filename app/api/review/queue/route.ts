@@ -27,9 +27,12 @@ async function collect(caseTokens: string[]): Promise<Array<ReviewCase & { caseT
   // case per profile. Repeated demo runs accumulate near-duplicate cases in
   // PostgreSQL; showing one per profile keeps the queue readable on camera
   // without hiding that each case is synthetic.
-  const all = [...byId.values()];
-  const seeded = all.filter((entry) => entry.seeded);
+  // Legacy accumulated cases carry generic "Synthetic ..." names; the named
+  // sample profiles replace them, so they no longer clutter the demo queue.
+  const all = [...byId.values()].filter((entry) => entry.seeded || carriedIds.has(entry.verificationId) || !entry.displayName.startsWith("Synthetic "));
   const carried = all.filter((entry) => carriedIds.has(entry.verificationId) && !entry.seeded);
+  const carriedProfiles = new Set(carried.map((entry) => entry.personaId));
+  const seeded = all.filter((entry) => entry.seeded && !carriedProfiles.has(entry.personaId));
   const seenProfiles = new Set([...seeded, ...carried].map((entry) => entry.personaId));
   const fresh: Array<ReviewCase & { caseToken: string }> = [];
   for (const entry of all.filter((item) => !item.seeded && !carriedIds.has(item.verificationId)).reverse()) {

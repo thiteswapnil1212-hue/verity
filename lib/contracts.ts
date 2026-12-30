@@ -79,6 +79,8 @@ export const CredentialSchema = z.object({
     start: z.string().date(),
     end: z.string().date(),
   }),
+  // Optional so cards issued before this field existed still verify.
+  workScore: z.number().min(0).max(1).nullable().optional(),
   confidence: EvidenceConfidenceSchema,
   integrityStatus: IntegrityResultSchema.shape.risk,
   issuedAt: z.string().datetime(),

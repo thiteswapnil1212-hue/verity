@@ -244,6 +244,7 @@ export default function Home() {
               <h3>Your proof card</h3><p className="card-sub">Share this card with employers. They see your work first — your name only if you share it.</p>
               <dl className="dl">
                 <dt>Skill</dt><dd>{text(obj(run.credential).skill)}</dd>
+                <dt>Your work</dt><dd>{pct(obj(run.credential).workScore ?? skill.aggregateScore)}</dd>
                 <dt>Work period</dt><dd>{fmtDate(obj(obj(run.credential).evidencePeriod).start)} to {fmtDate(obj(obj(run.credential).evidencePeriod).end)}</dd>
                 <dt>Confidence</dt><dd>{pct(obj(obj(run.credential).confidence).score)}</dd>
                 <dt>Trust check</dt><dd>{trustText(obj(run.credential).integrityStatus)}</dd>
@@ -287,12 +288,13 @@ export default function Home() {
           <div className={`notice ${verify.valid ? "ok" : "bad"}`}><b>{verify.valid ? "This card is genuine and unchanged." : text(verify.reason) === "revoked" ? "This card has been revoked by its owner." : "This card could not be verified — it may have been edited."}</b></div>
           <dl className="dl">
             <dt>Skill</dt><dd>{text(obj(verify.credential).skill)}</dd>
+            <dt>Work score</dt><dd>{typeof obj(verify.credential).workScore === "number" ? pct(obj(verify.credential).workScore) : "Not on this older card"}</dd>
             <dt>Work period</dt><dd>{fmtDate(obj(obj(verify.credential).evidencePeriod).start)} to {fmtDate(obj(obj(verify.credential).evidencePeriod).end)}</dd>
             <dt>Confidence</dt><dd>{pct(obj(obj(verify.credential).confidence).score)}</dd>
             <dt>Trust check</dt><dd>{trustText(obj(verify.credential).integrityStatus)}</dd>
             <dt>Name</dt><dd>{obj(verify.identity).displayName ? text(obj(verify.identity).displayName) : "Hidden by the candidate"}</dd>
             <dt>Issued</dt><dd>{fmtDate(obj(verify.credential).issuedAt)} · valid until {fmtDate(obj(verify.credential).expiresAt)}</dd>
-            <dt>What you can see</dt><dd>Skill, work period, confidence and trust check. Name: {obj(verify.identity).displayName ? "shared by the candidate" : "hidden"}.</dd>
+            <dt>What you can see</dt><dd>Skill, work score, work period, confidence and trust check. Name: {obj(verify.identity).displayName ? "shared by the candidate" : "hidden"}.</dd>
           </dl>
           <h3>Summary</h3><p>{text(obj(obj(verify.summaries).en).summary)}</p><h3>सारांश (Hindi)</h3><p lang="hi">{text(obj(obj(verify.summaries).hi).summary)}</p>
           <h3>What this shows</h3><ul className="proves">{(Array.isArray(obj(obj(verify.summaries).en).proves) ? obj(obj(verify.summaries).en).proves as string[] : []).map((x) => <li key={x}>{x}</li>)}</ul>

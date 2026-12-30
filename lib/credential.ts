@@ -70,6 +70,8 @@ function canonicalPayload(payload: CredentialPayload): string {
     issuer: payload.issuer,
     pseudonymousSubject: payload.pseudonymousSubject,
     skill: payload.skill,
+    // Only present on newer cards; omitting it keeps older signatures valid.
+    ...(payload.workScore === undefined ? {} : { workScore: payload.workScore }),
     evidencePeriod: { start: payload.evidencePeriod.start, end: payload.evidencePeriod.end },
     confidence: {
       score: payload.confidence.score,
@@ -132,6 +134,7 @@ export async function verifyCredential(
       issuer: credential.issuer,
       pseudonymousSubject: credential.pseudonymousSubject,
       skill: credential.skill,
+      ...(credential.workScore === undefined ? {} : { workScore: credential.workScore }),
       evidencePeriod: credential.evidencePeriod,
       confidence: credential.confidence,
       integrityStatus: credential.integrityStatus,
@@ -165,18 +168,23 @@ export async function discloseIdentity(
   return identity.data;
 }
 
+const fmtSummaryDate = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+};
+
 export function credentialSummary(credential: Credential, language: "en" | "hi"): CredentialSummary {
   if (language === "hi") {
     return {
       language,
-      summary: `यह कार्ड ${credential.evidencePeriod.start} से ${credential.evidencePeriod.end} तक के ${credential.skill} कार्य का सत्यापित सार है। नाम तभी दिखेगा जब विद्यार्थी स्वयं अनुमति दे।`,
+      summary: `यह कार्ड ${fmtSummaryDate(credential.evidencePeriod.start)} से ${fmtSummaryDate(credential.evidencePeriod.end)} तक के ${credential.skill} कार्य का सत्यापित सार है। नाम तभी दिखेगा जब विद्यार्थी स्वयं अनुमति दे।`,
       proves: ["दर्ज साक्ष्य अवधि में प्रस्तुत कौशल-साक्ष्य का सार", "दर्ज विश्वास स्तर और अखंडता स्थिति"],
       doesNotProve: ["व्यक्ति की पहचान अपने आप नहीं बताता", "भविष्य के प्रदर्शन या हर संदर्भ में क्षमता की गारंटी नहीं देता", "साक्ष्य की स्वतंत्र पुष्टि का विकल्प नहीं है"],
     };
   }
   return {
     language,
-    summary: `This card summarizes verified ${credential.skill} work from ${credential.evidencePeriod.start} to ${credential.evidencePeriod.end}. The name is shown only if the student chooses to reveal it.`,
+    summary: `This card summarizes verified ${credential.skill} work from ${fmtSummaryDate(credential.evidencePeriod.start)} to ${fmtSummaryDate(credential.evidencePeriod.end)}. The name is shown only if the student chooses to reveal it.`,
     proves: ["What work was done, and when", "How sure we are, and whether anything looked automated or edited"],
     doesNotProve: ["Who the person is, by itself", "Future performance or ability in every situation", "Every tool the student used — we checked the records given to us"],
   };

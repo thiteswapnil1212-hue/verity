@@ -92,7 +92,7 @@ export async function POST(request: Request): Promise<Response> {
     row.outcome = resumed.outcome ?? "human_review";
     let credential: Record<string, unknown> | undefined;
     if (resumed.outcome === "issue" || resumed.outcome === "issue_with_limitations") {
-      const issued = await issueCredential({ issuer: "Verity", pseudonymousSubject: row.subject, skill: persona?.skill ?? "Python programming", evidencePeriod: { start: persona?.records[0]?.date ?? new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10), end: persona?.records.at(-1)?.date ?? new Date().toISOString().slice(0, 10) }, confidence: { score: resumed.evidenceConfidence ?? 0.5, band: (resumed.evidenceConfidence ?? 0.5) >= 0.75 ? "high" : (resumed.evidenceConfidence ?? 0.5) >= 0.4 ? "moderate" : "low", factors: ["server_computed"] }, integrityStatus: resumed.integrityRisk ?? "unknown", expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString() });
+      const issued = await issueCredential({ issuer: "Verity", pseudonymousSubject: row.subject, skill: persona?.skill ?? "Python programming", evidencePeriod: { start: persona?.records[0]?.date ?? new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10), end: persona?.records.at(-1)?.date ?? new Date().toISOString().slice(0, 10) }, workScore: metrics?.skillEvidence.aggregateScore ?? null, confidence: { score: resumed.evidenceConfidence ?? 0.5, band: (resumed.evidenceConfidence ?? 0.5) >= 0.75 ? "high" : (resumed.evidenceConfidence ?? 0.5) >= 0.4 ? "moderate" : "low", factors: ["server_computed"] }, integrityStatus: resumed.integrityRisk ?? "unknown", expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString() });
       apiState.credentials.set(issued.id, issued);
       apiState.credentialOwners.set(issued.id, subject);
       apiState.identities.set(issued.pseudonymousSubject, { pseudonymousSubject: issued.pseudonymousSubject, displayName: row.displayName });
@@ -100,7 +100,7 @@ export async function POST(request: Request): Promise<Response> {
       // Identity is a separate signed claim held by the student only.
       const identityToken = await signStatelessToken({ kind: "identity_claim", expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString(), pseudonymousSubject: issued.pseudonymousSubject, displayName: row.displayName, owner: subject, credentialId: issued.id });
       await recordCredential(issued, subject, row.displayName);
-      credential = { id: await encodeCredentialToken(issued), credentialId: issued.id, signature: issued.signature, identityToken, skill: issued.skill, evidencePeriod: issued.evidencePeriod, confidence: issued.confidence, integrityStatus: issued.integrityStatus, issuedAt: issued.issuedAt, expiresAt: issued.expiresAt, issuer: issued.issuer };
+      credential = { id: await encodeCredentialToken(issued), credentialId: issued.id, signature: issued.signature, identityToken, skill: issued.skill, workScore: issued.workScore ?? null, evidencePeriod: issued.evidencePeriod, confidence: issued.confidence, integrityStatus: issued.integrityStatus, issuedAt: issued.issuedAt, expiresAt: issued.expiresAt, issuer: issued.issuer };
       row.credentialId = issued.id;
     }
     await recordVerification({ id: row.id, subject: row.subject, personaId: row.persona, displayName: row.displayName, outcome: row.outcome, reasons: row.reasons, evidenceReferences: row.evidenceReferences, trace: row.trace, ...(row.credentialId ? { credentialId: row.credentialId } : {}) });

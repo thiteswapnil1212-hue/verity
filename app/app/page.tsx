@@ -22,14 +22,25 @@ const reasonText = (code: string) => ({
 const trustText = (v: unknown) => ({ low: "No concerns", moderate: "Needs a closer look", high: "Concerns found" } as Record<string,string>)[text(v)] ?? "No concerns";
 const statusText = (v: unknown) => ({ issue: "Your card is ready", issue_with_limitations: "Your card is ready, with a note", challenge_required: "One quick check remains", human_review: "A person will review this", insufficient_evidence: "Not enough work to check yet" } as Record<string,string>)[text(v)] ?? "In progress";
 const areaText = (v: unknown) => ({ consistency: "Steady effort", depth_of_work: "Depth of work", error_and_correction: "Mistakes corrected", ownership: "Ownership", live_challenge: "Quick check", recency: "Recent work" } as Record<string,string>)[text(v)] ?? text(v).replaceAll("_", " ");
+const agentName = (actor: unknown) => ({ evidence: "Agent 1 · Evidence", integrity: "Agent 2 · Integrity", assessment: "Agent 3 · Assessment", captain: "Captain", human_reviewer: "Human reviewer" } as Record<string,string>)[text(actor)] ?? "Check";
+// Who actually answered this agent: a real AI model, or the built-in
+// rules when every model was busy. Always say which — never pretend.
+const agentSource = (t: Json | undefined) => {
+  if (!t) return "";
+  const d = obj(t.details);
+  if (text(t.event) === "llm_unavailable") return "Built-in rules — AI models were busy, so fixed rules decided. No AI claim here.";
+  if (d.provider) return `AI agent · ${text(d.provider) === "groq" ? "Groq" : "Gemini"} / ${text(d.model)}`;
+  return "";
+};
+const recommendationText = (v: unknown) => ({ proceed: "Said: enough work, go ahead.", collect_more: "Said: more work evidence is needed.", clear: "Said: no machine pattern, clear.", deeper_check: "Said: look closer before deciding.", pass: "Said: live answer matches the work.", retry_different_task: "Said: answer was unclear, ask a different question.", human_review: "Said: send this to a person." } as Record<string,string>)[text(v)] ?? "";
 const traceText = (t: Json) => {
-  const actor = ({ evidence: "Work check", integrity: "Trust check", assessment: "Quick check", captain: "Decision", human_reviewer: "Reviewer" } as Record<string,string>)[text(t.actor)] ?? "Check";
+  const actor = agentName(t.actor);
   const event = text(t.event);
-  // When the smart check is busy, built-in rules do the same job.
-  // Say that plainly instead of showing a technical failure.
-  if (event === "llm_unavailable") return { title: actor, body: "Checked with built-in rules." };
+  const source = agentSource(t);
+  if (event === "llm_unavailable") return { title: actor, body: source };
   const label = ({ evidence_recommendation: "Your work record is complete enough to check.", integrity_recommendation: "Trust signals checked.", assessment_recommendation: "Quick check reviewed.", challenge_evaluated: "Quick check scored.", review_decision: "Reviewer decision recorded." } as Record<string,string>)[event] ?? event.replaceAll("_", " ");
-  return { title: actor, body: label };
+  const said = recommendationText(obj(t.details).recommendation);
+  return { title: actor, body: [label, said, source].filter(Boolean).join(" ") };
 };
 const fmtDate = (v: unknown) => { const d = new Date(text(v)); return Number.isNaN(d.getTime()) ? text(v) : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); };
 const pct = (v: unknown) => typeof v === "number" ? `${Math.round(v * 100)}%` : "—";
@@ -186,13 +197,20 @@ export default function Home() {
   const captainWhy = hasCard ? "The work is real, no machine pattern was found, and the live answer proved ownership."
     : challenge ? "The work looks real so far. One quick live question proves it is really yours."
     : run?.outcome === "human_review" ? "Something needs a closer look. This is not a rejection — a person decides next."
-    : "The Captain decides after the three checkers speak.";
+    : "The Captain decides after the three agents speak.";
   const integrityReasons = Array.isArray(integrity.reasonCodes) ? (integrity.reasonCodes as string[]) : [];
+  const agentEvent = (actor: string) => [...trace].reverse().find((t) => text(t.actor) === actor && text(t.event) !== "challenge_evaluated");
+  const agentLine = (actor: string) => {
+    const t = agentEvent(actor);
+    if (!t) return "";
+    return [recommendationText(obj(t.details).recommendation), agentSource(t)].filter(Boolean).join(" ");
+  };
   const checkers = [
-    { name: "Checker 1 · Enough work?", warn: false, waiting: !run, body: run ? `${activeDays} active days of work found in 30 days — enough to check properly.` : "Waiting for the work record." },
-    { name: "Checker 2 · Copied or automated?", warn: text(integrity.risk) !== "low", waiting: !run, body: !run ? "Waiting." : integrityReasons.length ? integrityReasons.map(reasonText).join(". ") + "." : "No copy or machine pattern found." },
-    { name: "Checker 3 · Really yours?", warn: false, waiting: !hasCard, body: hasCard ? "Live question answered well — the work is really theirs." : challenge ? "One live question remains, below." : run?.outcome === "human_review" ? "Not reached — the case went to a person first." : "Waiting for the live question." },
+    { name: "Agent 1 · Evidence — enough work?", warn: false, waiting: !run, body: run ? `${activeDays} active days of work found in 30 days — enough to check properly.` : "Waiting for the work record.", source: agentLine("evidence") },
+    { name: "Agent 2 · Integrity — copied or automated?", warn: text(integrity.risk) !== "low", waiting: !run, body: !run ? "Waiting." : integrityReasons.length ? integrityReasons.map(reasonText).join(". ") + "." : "No copy or machine pattern found.", source: agentLine("integrity") },
+    { name: "Agent 3 · Assessment — really yours?", warn: false, waiting: !hasCard && !agentEvent("assessment"), body: hasCard ? "Live question answered well — the work is really theirs." : challenge ? "One live question remains, below. This agent judges your answer." : run?.outcome === "human_review" ? "Not reached — the Captain sent the case to a person first." : "Waiting for the live question.", source: agentLine("assessment") },
   ];
+  const captainRoute = hasCard ? "card" : challenge ? "question" : run?.outcome === "human_review" ? "review" : "";
 
   return <div className="shell">
     <aside className="sidebar">
@@ -219,7 +237,7 @@ export default function Home() {
     <main className="wrap">
       {tab === "student" && <section className="hero"><p className="eyebrow"><span className="eyebrow-line" />Verified skill records</p>
         <h1>Check the work.<br />Get <em>proof.</em></h1>
-        <p>Three checkers look at 30 days of work. The Captain decides. You get a proof card — or a fair human review, never an auto-rejection.</p>
+        <p>Three AI agents look at 30 days of work. The Captain decides the next step. You get a proof card — or a fair human review, never an auto-rejection.</p>
         <ol className="steps" aria-label="How it works">
           {["Share your work", "Do one quick check", "Get your proof card"].map((label, i) =>
             <li key={label} className={step > i ? "done" : step === i ? "current" : ""}><span>{step > i ? "✓" : i + 1}</span>{label}</li>)}
@@ -241,12 +259,24 @@ export default function Home() {
           <p className="hint">Takes about a minute. Nothing is shared without your permission.</p>
         </section>
         <div>
-          {!run && <div className="empty"><b>Three checkers will speak here</b>1. Is there enough real work? 2. Does it look copied or automated? 3. Can the student answer one live question? Then the Captain decides.</div>}
+          {(busy === "start" || busy === "challenge") && <section className="panel working" aria-live="polite" aria-label="Agents working">
+            <h2>{busy === "start" ? "Agents are checking your work…" : "Agent 3 is judging your answer…"}</h2>
+            <ol className="working-steps">
+              {(busy === "start"
+                ? [["Agent 1 · Evidence", "Reading 30 days of work"], ["Agent 2 · Integrity", "Looking for copy or machine patterns"], ["Captain", "Choosing: card, question, or human review"]]
+                : [["Agent 3 · Assessment", "Comparing your answer with your work"], ["Captain", "Choosing: card, another question, or human review"]]
+              ).map(([name, what], i) => <li key={name} style={{ animationDelay: `${i * 800}ms` }}><span className="working-dot" aria-hidden="true" /><div><b>{name}</b><p>{what}<span className="typing" aria-hidden="true"><i /><i /><i /></span></p></div></li>)}
+            </ol>
+            <p className="hint">This runs live — each agent answers in turn, then their decisions appear below.</p>
+          </section>}
+          {!run && busy !== "start" && <div className="empty"><b>Three AI agents will speak here</b>Agent 1 Evidence: is there enough real work? Agent 2 Integrity: does it look copied or automated? Agent 3 Assessment: can the student answer one live question? Then the Captain chooses — proof card, another question, or human review.</div>}
           {run && <>
-            <section className="panel"><h2>What the checkers found</h2>
+            <section className="panel"><h2>What the three AI agents found</h2>
               <p className="sub"><b>{text(obj(run.persona).displayName)}</b> · {text(obj(run.persona).skill)} · sample data</p>
-              <div className={`captain ${run.outcome === "human_review" && !hasCard ? "review" : ""}`}><small>The Captain decides</small><strong>{captainText}</strong><p>{captainWhy}</p></div>
-              <ol className="checkers">{checkers.map((c, i) => <li key={c.name} className={`${c.warn ? "warn" : ""} ${c.waiting ? "waiting" : ""}`} style={{ animationDelay: `${i * 160}ms` }}><span className="tick" aria-hidden="true">{c.waiting ? "…" : c.warn ? "!" : "✓"}</span><div><b>{c.name}</b><p>{c.body}</p></div></li>)}</ol>
+              <div className={`captain ${run.outcome === "human_review" && !hasCard ? "review" : ""}`}><small>Captain · chooses the next step</small><strong>{captainText}</strong><p>{captainWhy}</p>
+                <ol className="route" aria-label="Captain routing">{[["card", "Proof card"], ["question", "Another question"], ["review", "Human review"]].map(([id, label]) => <li key={id} className={captainRoute === id ? "chosen" : ""} aria-current={captainRoute === id ? "step" : undefined}>{captainRoute === id ? "→ " : ""}{label}</li>)}</ol>
+                <p className="route-note">The agents recommend. The Captain routes. Score and card rules stay fixed in code — an AI agent alone cannot issue a card.</p></div>
+              <ol className="checkers">{checkers.map((c, i) => <li key={c.name} className={`${c.warn ? "warn" : ""} ${c.waiting ? "waiting" : ""}`} style={{ animationDelay: `${i * 160}ms` }}><span className="tick" aria-hidden="true">{c.waiting ? "…" : c.warn ? "!" : "✓"}</span><div><b>{c.name}</b><p>{c.body}</p>{c.source && <p className="agent-source">{c.source}</p>}</div></li>)}</ol>
               <div className="kpis">
                 <div className="kpi"><small>Work</small><strong>{pct(skill.aggregateScore)}</strong><span>Based on your activity</span></div>
                 <div className="kpi blue"><small>Trust</small><strong>{pct(confidence.score)}</strong><span>{run.outcome === "human_review" ? "How complete the records are" : `${text(confidence.band)} confidence`}</span></div>

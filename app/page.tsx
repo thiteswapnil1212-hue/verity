@@ -80,8 +80,8 @@ export default function Landing() {
             <h2>A résumé is only a claim.</h2>
             <p className="lp-big">Anyone can write “Python — expert”. Nobody can check it quickly. So college name and marks decide who gets noticed. Good students get missed.</p>
             <div className="lp-versus lp-cases">
-              <div className="good"><p className="lp-case-tag">Real work</p><h3>Steady practice, mistakes fixed</h3><p>Three checkers agree the work is real. One live question confirms it is hers.</p><p className="lp-case-result">Captain: proof card issued ✓</p></div>
-              <div className="flagged"><p className="lp-case-tag warn">Machine-looking work</p><h3>Same pattern, every single day</h3><p>The trust checker flags it. The student is not rejected — a person reviews the case.</p><p className="lp-case-result warn">Captain: human review, not rejection</p></div>
+              <div className="good"><p className="lp-case-tag">Real work</p><h3>Steady practice, mistakes fixed</h3><p>Three AI agents agree the work is real. One live question confirms it is hers.</p><p className="lp-case-result">Captain: proof card issued ✓</p></div>
+              <div className="flagged"><p className="lp-case-tag warn">Machine-looking work</p><h3>Same pattern, every single day</h3><p>Agent 2 · Integrity flags it. The student is not rejected — a person reviews the case.</p><p className="lp-case-result warn">Captain: human review, not rejection</p></div>
             </div>
           </div>
         </section>

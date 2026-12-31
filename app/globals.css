@@ -694,3 +694,29 @@ tbody tr:hover{background:#141b22}
 .seal span{font-size:7.5px;letter-spacing:.08em}
 .synthetic{white-space:normal;line-height:1.4}
 @media(max-width:900px){.card{padding-right:22px}.seal{width:72px;height:72px;top:14px;right:14px}.card h3,.card .card-sub{padding-right:76px}}
+
+/* ---------- Agent story: two cases, checkers, Captain ---------- */
+.lp-cases .flagged{border-top:5px solid #e0a33e}
+.lp-case-tag{font-family:var(--font-mono),monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#166534;margin:0 0 12px}
+.lp-case-tag.warn{color:#92400e}
+.lp-case-result{margin-top:18px!important;font-weight:800;color:#166534!important}
+.lp-case-result.warn{color:#92400e!important}
+.captain{border:1px solid #33431f;border-left:6px solid #a3e635;background:#151d12;border-radius:14px;padding:20px 22px;margin-bottom:18px}
+.captain small{font-family:var(--font-mono),monospace;letter-spacing:.16em;text-transform:uppercase;color:#a3e635;font-size:11px}
+.captain strong{display:block;font-family:"Clash Display",var(--font-display-fallback),sans-serif;font-size:32px;font-weight:600;color:#fff;line-height:1.15;margin-top:6px}
+.captain p{color:#c3cdd6;margin:8px 0 0;line-height:1.55}
+.captain.review{border-color:#4a3814;border-left-color:#e0a33e;background:#1d170d}
+.captain.review small{color:#f0c36d}
+.checkers{list-style:none;padding:0;margin:0 0 18px;display:grid;gap:10px}
+.checkers li{display:flex;gap:14px;align-items:flex-start;background:#141b22;border:1px solid #26313d;border-radius:12px;padding:15px 17px;animation:slide-in .45s ease both}
+.checkers .tick{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#1d2b12;color:#a3e635;font-weight:800}
+.checkers li.warn .tick{background:#2a1f0d;color:#f0c36d}
+.checkers li.waiting{opacity:.55}
+.checkers li.waiting .tick{background:#1e262f;color:#8b96a1}
+.checkers b{color:#fff;display:block;font-size:16px}
+.checkers p{color:#c3cdd6;margin:2px 0 0;line-height:1.5}
+.more-cases{margin:10px 0 4px}
+.more-cases summary{cursor:pointer;color:#9fb0bf;font-weight:650;font-size:14px;padding:6px 0}
+.more-cases .personas{margin-top:10px}
+.verdict-line{font-family:"Clash Display",var(--font-display-fallback),sans-serif;font-size:30px;font-weight:600;line-height:1.2;margin:0 0 6px}
+.verdict-line.good{color:#bef264}.verdict-line.bad{color:#f3b4b4}

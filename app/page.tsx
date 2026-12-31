@@ -38,11 +38,10 @@ export default function Landing() {
         <section className="lp-hero">
           <div className="lp-hero-copy">
             <p className="lp-eyebrow"><span />Proof over Profiles</p>
-            <h1>Anyone can claim a skill.<br />We check the work.</h1>
-            <p className="lp-lede">Verity looks at your real practice over time. Then it gives you a proof card. An employer can check that card in under a minute.</p>
+            <h1>Is that résumé<br />telling the truth?</h1>
+            <p className="lp-lede">Verity checks 30 days of real work, asks one live question, and gives a proof card an employer can trust — without seeing the name first.</p>
             <div className="lp-actions">
-              <a className="lp-cta big" href="/app">Start verification</a>
-              <a className="lp-cta ghost big" href="#how">See how it works</a>
+              <a className="lp-cta big" href="/app">Check the work</a>
             </div>
             <ul className="lp-hero-points">
               <li>No password sharing</li>
@@ -80,9 +79,9 @@ export default function Landing() {
             <p className="lp-eyebrow dark"><span />The problem</p>
             <h2>A résumé is only a claim.</h2>
             <p className="lp-big">Anyone can write “Python — expert”. Nobody can check it quickly. So college name and marks decide who gets noticed. Good students get missed.</p>
-            <div className="lp-versus">
-              <div><h3>Résumé</h3><p>Self-reported. Easy to edit. Name and college seen first.</p></div>
-              <div className="good"><h3>Verity card</h3><p>Checked against real work. An edited card fails. Name hidden until you share it.</p></div>
+            <div className="lp-versus lp-cases">
+              <div className="good"><p className="lp-case-tag">Real work</p><h3>Steady practice, mistakes fixed</h3><p>Three checkers agree the work is real. One live question confirms it is hers.</p><p className="lp-case-result">Captain: proof card issued ✓</p></div>
+              <div className="flagged"><p className="lp-case-tag warn">Machine-looking work</p><h3>Same pattern, every single day</h3><p>The trust checker flags it. The student is not rejected — a person reviews the case.</p><p className="lp-case-result warn">Captain: human review, not rejection</p></div>
             </div>
           </div>
         </section>

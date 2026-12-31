@@ -2,10 +2,12 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 type Json = Record<string, unknown>;
-const personas = [
-  ["sample-a", "Sample history A", "Python · steady morning practice"],
+const mainPersonas = [
+  ["sample-a", "Real-looking work", "Steady practice, mistakes fixed over 30 days"],
+  ["sample-c", "Machine-looking work", "Same pattern repeated every day"],
+] as const;
+const morePersonas = [
   ["sample-b", "Sample history B", "Python · evening sessions"],
-  ["sample-c", "Sample history C", "Python · short daily sessions"],
   ["sample-d", "Sample history D", "Python · long weekend sessions"],
   ["sample-e", "Sample history E", "Python · irregular schedule"],
   ["sample-f", "Sample history F", "Python · mixed sources"],
@@ -178,6 +180,19 @@ export default function Home() {
   const metricsObj = obj(run?.metrics), skill = obj(metricsObj.skillEvidence), confidence = obj(metricsObj.evidenceConfidence), integrity = obj(run?.integrity);
   const parameters = arr(skill.parameters), trace = arr(run?.trace), evidence = arr(run?.evidence);
   const maxTasks = Math.max(1, ...evidence.map((e) => Number(e.tasks) || 0));
+  const activeDays = evidence.filter((e) => Number(e.tasks) > 0).length;
+  const hasCard = !!obj(run?.credential).id;
+  const captainText = hasCard ? "Proof card issued" : challenge ? "One live question first" : run?.outcome === "human_review" ? "A person will review this" : statusText(run?.outcome);
+  const captainWhy = hasCard ? "The work is real, no machine pattern was found, and the live answer proved ownership."
+    : challenge ? "The work looks real so far. One quick live question proves it is really yours."
+    : run?.outcome === "human_review" ? "Something needs a closer look. This is not a rejection — a person decides next."
+    : "The Captain decides after the three checkers speak.";
+  const integrityReasons = Array.isArray(integrity.reasonCodes) ? (integrity.reasonCodes as string[]) : [];
+  const checkers = [
+    { name: "Checker 1 · Enough work?", warn: false, waiting: !run, body: run ? `${activeDays} active days of work found in 30 days — enough to check properly.` : "Waiting for the work record." },
+    { name: "Checker 2 · Copied or automated?", warn: text(integrity.risk) !== "low", waiting: !run, body: !run ? "Waiting." : integrityReasons.length ? integrityReasons.map(reasonText).join(". ") + "." : "No copy or machine pattern found." },
+    { name: "Checker 3 · Really yours?", warn: false, waiting: !hasCard, body: hasCard ? "Live question answered well — the work is really theirs." : challenge ? "One live question remains, below." : run?.outcome === "human_review" ? "Not reached — the case went to a person first." : "Waiting for the live question." },
+  ];
 
   return <div className="shell">
     <aside className="sidebar">
@@ -203,8 +218,8 @@ export default function Home() {
     <div className="main">
     <main className="wrap">
       {tab === "student" && <section className="hero"><p className="eyebrow"><span className="eyebrow-line" />Verified skill records</p>
-        <h1>Show your work.<br />Get a proof card <em>employers can trust.</em></h1>
-        <p>Connect your work, answer one quick check, and share a proof card employers can check in under a minute.</p>
+        <h1>Check the work.<br />Get <em>proof.</em></h1>
+        <p>Three checkers look at 30 days of work. The Captain decides. You get a proof card — or a fair human review, never an auto-rejection.</p>
         <ol className="steps" aria-label="How it works">
           {["Share your work", "Do one quick check", "Get your proof card"].map((label, i) =>
             <li key={label} className={step > i ? "done" : step === i ? "current" : ""}><span>{step > i ? "✓" : i + 1}</span>{label}</li>)}
@@ -214,24 +229,31 @@ export default function Home() {
 
       {tab === "student" && <div className="grid">
         <section className="panel" aria-labelledby="start-h"><h2 id="start-h">Connect your work</h2>
-          <p className="sub">Pick a sample work history to see how verification works. In the full product this connects to your real work tools.</p>
-          <div className="personas">{personas.map(([id, label, desc]) =>
-            <button key={id} className="persona" aria-pressed={persona === id} onClick={() => selectPersona(id)}><span className="persona-letter" aria-hidden="true">{label.slice(-1)}</span><span className="persona-copy"><b>{label}</b><span>{desc}</span></span></button>)}</div>
+          <p className="sub">Two sample cases. Try the real one first, then the machine-looking one — see how the decision changes.</p>
+          <div className="personas">{mainPersonas.map(([id, label, desc]) =>
+            <button key={id} className="persona" aria-pressed={persona === id} onClick={() => selectPersona(id)}><span className="persona-letter" aria-hidden="true">{id === "sample-a" ? "✓" : "!"}</span><span className="persona-copy"><b>{label}</b><span>{desc}</span></span></button>)}</div>
+          <details className="more-cases"><summary>More sample cases</summary>
+            <div className="personas">{morePersonas.map(([id, label, desc]) =>
+              <button key={id} className="persona" aria-pressed={persona === id} onClick={() => selectPersona(id)}><span className="persona-letter" aria-hidden="true">{label.slice(-1)}</span><span className="persona-copy"><b>{label}</b><span>{desc}</span></span></button>)}</div>
+          </details>
           <label className="consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> I agree to share this work history for verification. My name stays hidden until I choose to reveal it.</label>
-          <button className="btn big" disabled={!!busy || !tokens.student || !consent} onClick={() => act("start", start)}>{busy === "start" ? <><span className="spinner" />Checking your work…</> : "Start verification"}</button>
+          <button className="btn big" disabled={!!busy || !tokens.student || !consent} onClick={() => act("start", start)}>{busy === "start" ? <><span className="spinner" />Checking your work…</> : "Check this work"}</button>
           <p className="hint">Takes about a minute. Nothing is shared without your permission.</p>
         </section>
         <div>
-          {!run && <div className="empty"><b>Your result will appear here</b>Pick a sample history, tick the consent box, and start. You will see your work summary, trust checks, and proof card on this side.</div>}
+          {!run && <div className="empty"><b>Three checkers will speak here</b>1. Is there enough real work? 2. Does it look copied or automated? 3. Can the student answer one live question? Then the Captain decides.</div>}
           {run && <>
-            <section className="panel"><h2>Your work summary</h2>
-              <p className="sub"><b>{text(obj(run.persona).displayName)}</b> · {text(obj(run.persona).skill)}<br />{text(obj(run.persona).story)}</p><p className="sub"><span className="outcome">{statusText(run.outcome)}</span></p>
+            <section className="panel"><h2>What the checkers found</h2>
+              <p className="sub"><b>{text(obj(run.persona).displayName)}</b> · {text(obj(run.persona).skill)} · sample data</p>
+              <div className={`captain ${run.outcome === "human_review" && !hasCard ? "review" : ""}`}><small>The Captain decides</small><strong>{captainText}</strong><p>{captainWhy}</p></div>
+              <ol className="checkers">{checkers.map((c, i) => <li key={c.name} className={`${c.warn ? "warn" : ""} ${c.waiting ? "waiting" : ""}`} style={{ animationDelay: `${i * 160}ms` }}><span className="tick" aria-hidden="true">{c.waiting ? "…" : c.warn ? "!" : "✓"}</span><div><b>{c.name}</b><p>{c.body}</p></div></li>)}</ol>
               <div className="kpis">
-                <div className="kpi"><small>Your work</small><strong>{pct(skill.aggregateScore)}</strong><span>Based on your activity</span></div>
-                <div className="kpi blue"><small>Confidence</small><strong>{pct(confidence.score)}</strong><span>{run.outcome === "human_review" ? "How complete the records are" : `${text(confidence.band)} confidence`}</span></div>
-                <div className={`kpi kpi-trust ${text(integrity.risk) === "low" ? "" : text(integrity.risk) === "high" ? "red" : "amber"}`}><small>Trust check</small><strong>{trustText(integrity.risk)}</strong><span>{Array.isArray(integrity.reasonCodes) && integrity.reasonCodes.length ? (integrity.reasonCodes as string[]).map(reasonText).join(" · ") : "No concerns found"}</span></div>
+                <div className="kpi"><small>Work</small><strong>{pct(skill.aggregateScore)}</strong><span>Based on your activity</span></div>
+                <div className="kpi blue"><small>Trust</small><strong>{pct(confidence.score)}</strong><span>{run.outcome === "human_review" ? "How complete the records are" : `${text(confidence.band)} confidence`}</span></div>
+                <div className={`kpi kpi-trust ${text(integrity.risk) === "low" ? "" : text(integrity.risk) === "high" ? "red" : "amber"}`}><small>Concern</small><strong>{trustText(integrity.risk)}</strong><span>{Array.isArray(integrity.reasonCodes) && integrity.reasonCodes.length ? (integrity.reasonCodes as string[]).map(reasonText).join(" · ") : "No concerns found"}</span></div>
               </div>
               {scoreNote && <p className="hint score-note">{scoreNote}</p>}
+              <details className="access"><summary>See the detail — activity and scores</summary>
               <h3>Your activity over time</h3>
               <p className="sub">{evidence.filter((e) => Number(e.tasks) > 0).length} active days · {evidence.reduce((n, e) => n + (Number(e.tasks) || 0), 0)} tasks finished · {evidence.reduce((n, e) => n + (Number(e.hours) || 0), 0)} hours of work. Each bar is one day; taller means more tasks finished.</p>
               <div className="chart">
@@ -245,6 +267,7 @@ export default function Home() {
                 <tbody>{parameters.map((p) => { const notYet = text(p.parameter) === "live_challenge" && !obj(run.credential).id && Number(p.score) === 0; return <tr key={text(p.parameter)}><td>{areaText(p.parameter)}</td>
                   <td className="score-cell">{notYet ? <span className="badge grey">Not yet</span> : <><div className="bar"><i className={Number(p.score) >= 0.45 ? "" : Number(p.score) >= 0.3 ? "mid" : "low"} style={{ "--w": pct(p.score) } as CSSProperties} /></div>{pct(p.score)}</>}</td>
                   <td>{p.contributesToSkillEvidence ? <span className="badge">Your work score</span> : <span className="badge grey">Confidence only</span>}</td></tr>; })}</tbody></table>
+              </details>
             </section>
             {challenge && <section className="panel" aria-labelledby="ch-h" ref={challengeRef}><div className="row between"><h2 id="ch-h">One quick check</h2>
               {timerReady
@@ -269,7 +292,7 @@ export default function Home() {
                 <dt>Issued by</dt><dd>{text(obj(run.credential).issuer)}</dd>
                 <dt>Your name</dt><dd>Hidden until you reveal it</dd>
 </dl>
-              <div className="row"><button className="btn" onClick={() => act("copy", async () => { await navigator.clipboard.writeText(text(obj(run.credential).id)); setNotice("Proof card code copied. Share it with an employer."); })}>Copy share code</button>
+              <div className="row"><button className="btn" onClick={() => act("copy", async () => { await navigator.clipboard.writeText(text(obj(run.credential).id)); setNotice("Proof card code copied. Share it with an employer."); })}>Share this card</button>
                 <button className="btn secondary" onClick={() => switchTab("employer")}>See employer view</button>
                 <button className="btn secondary" disabled={!!busy} onClick={() => setConfirm({ title: "Reveal your name?", body: "This one employer can see your name for 24 hours. Everyone else still sees only your work.", action: "Reveal my name", run: () => act("grant", grant) })}>Reveal my name</button>
                 <button className="btn danger" disabled={!!busy} onClick={() => setConfirm({ title: "Revoke this card?", body: "Employers will see this card as no longer valid. This cannot be undone.", action: "Revoke card", danger: true, run: () => act("revoke", async () => { await api("/api/credential/revoke", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, ...(identityToken ? { identityToken } : {}) }) }); setNotice("This card has been revoked. Employers will see it as no longer valid."); }) })}>Revoke card</button></div>
@@ -283,11 +306,11 @@ export default function Home() {
         </div>
       </div>}
 
-      {tab === "employer" && <section className="panel" style={{ maxWidth: 760 }}><h2>Verify a proof card</h2>
+      {tab === "employer" && <section className="panel" style={{ maxWidth: 760 }}><h2>Check a proof card</h2>
         <p className="sub">Paste a candidate's proof card code. You will see their verified work, not their name, unless they chose to reveal it.</p>
         <label htmlFor="cred">Proof card code</label>
         <input id="cred" value={credentialId} onChange={(e) => { setCredentialId(e.target.value); setVerify(null); }} placeholder="Paste the code the candidate shared" />
-        <div className="row"><button className="btn" disabled={!!busy} onClick={() => act("verify", () => loadVerify(false), "employer")}>Verify card</button>
+        <div className="row"><button className="btn" disabled={!!busy} onClick={() => act("verify", () => loadVerify(false), "employer")}>Check card</button>
         <button className="btn secondary" disabled={!!busy} onClick={() => act("edited", async () => { setVerify(null);
           // Demo: change one word inside the card code, keep the old seal.
           // Verification must fail, showing edits cannot pass unnoticed.
@@ -303,7 +326,8 @@ export default function Home() {
         }, "employer")}>Try an edited card</button></div>
         <p className="hint">The candidate's name appears only if they chose to share it with you.</p>{errorBox("employer")}
         {verify && <div style={{ marginTop: 20 }}>
-          <div className={`notice ${verify.valid ? "ok" : "bad"}`}><b>{verify.valid ? "This card is genuine and unchanged." : text(verify.reason) === "revoked" ? "This card has been revoked by its owner." : "This card could not be verified — it may have been edited."}</b></div>
+          <p className={`verdict-line ${verify.valid ? "good" : "bad"}`}>{verify.valid ? "✓ Genuine card. Name hidden." : text(verify.reason) === "revoked" ? "✕ This card was revoked." : "✕ This card was changed. Do not trust it."}</p>
+          <p className="sub">{verify.valid ? "The work below was checked. The name appears only if the student shares it with you." : "One changed word breaks the seal. Ask the candidate for a fresh card."}</p>
           <dl className="dl">
             <dt>Skill</dt><dd>{text(obj(verify.credential).skill)}</dd>
             <dt>Work score</dt><dd>{typeof obj(verify.credential).workScore === "number" ? pct(obj(verify.credential).workScore) : "Not on this older card"}</dd>

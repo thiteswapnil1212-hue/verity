@@ -278,17 +278,7 @@ export default function Home() {
           <label htmlFor="github-username">GitHub username <span className="hint">(coding work — recruiters never see it)</span></label>
           <input id="github-username" value={githubUsername} maxLength={39} onChange={(e) => { setGithubUsername(e.target.value); setPersona(""); }} placeholder="e.g. your-github-name" autoComplete="off" />
           <p className="hint">Only your public activity from the last 90 days is read, with your permission.</p>
-          {githubUsername.trim() && <div className="empty">
-            {account?.githubVerified && text(account.githubUsername).toLowerCase() === githubUsername.trim().toLowerCase()
-              ? <><b>✓ GitHub ownership verified</b>This work is yours. Recruiters still never see your username.</>
-              : <><b>Prove this GitHub is yours</b>
-                {account ? <>Put this code in your GitHub bio or profile README: <b>{text(account.githubVerificationCode) || "tap Get my code"}</b>. Only you can edit those, so the code proves the work is yours. Unverified work cannot get a verified card.</>
-                : <>Sign in as a student first. You will get a code to put in your GitHub bio or profile README.</>}
-                <div className="actions">
-                  <button className="btn secondary" disabled={!!busy || !account} onClick={() => act("ghcode", async () => { const d = await api("/api/github/verify", "", { method: "POST", body: JSON.stringify({ githubUsername: githubUsername.trim(), check: false }) }); setNotice(`Your code is ${text(d.code)}. Put it in your GitHub bio or profile README.`); await loadMe(); })}>Get my code</button>
-                  <button className="btn secondary" disabled={!!busy || !account} onClick={() => act("ghverify", async () => { const d = await api("/api/github/verify", "", { method: "POST", body: JSON.stringify({ githubUsername: githubUsername.trim(), check: true }) }); setNotice(text(d.message)); await loadMe(); })}>Verify ownership</button>
-                </div></>}
-          </div>}
+          {githubUsername.trim() && <p className="hint">We check this public work directly. Please enter your own GitHub username — ownership is not separately verified.</p>}
           <label htmlFor="student-name">Your name <span className="hint">(recruiters cannot see it until you reveal it)</span></label>
           <input id="student-name" value={studentName} maxLength={60} onChange={(e) => setStudentName(e.target.value)} placeholder="Your name" autoComplete="name" />
           <details className="more-cases reviewer-cases"><summary>Reviewer access — evaluation cases</summary>

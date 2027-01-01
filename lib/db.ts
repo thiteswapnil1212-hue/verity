@@ -102,6 +102,9 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS skill TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS github_username TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS company TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS github_verification_code TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS github_verified_username TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS github_verified_at TIMESTAMPTZ;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users (lower(email)) WHERE email IS NOT NULL;
 ALTER TABLE credentials ADD COLUMN IF NOT EXISTS credential_token TEXT;
 CREATE TABLE IF NOT EXISTS account_sessions (
@@ -344,10 +347,10 @@ export async function recordConsent(subject: string, displayName: string, scope 
 
 
 // --- Real accounts (Neon) -------------------------------------------------
-export type Account = { id: string; email: string; role: "student" | "recruiter"; displayName: string; skill: string; githubUsername: string; company: string };
-type AccountRow = { id: string; email: string; role: string; display_name: string | null; skill: string | null; github_username: string | null; company: string | null; password_hash?: string | null };
-const toAccount = (r: AccountRow): Account => ({ id: r.id, email: r.email, role: r.role === "recruiter" ? "recruiter" : "student", displayName: r.display_name ?? "", skill: r.skill ?? "", githubUsername: r.github_username ?? "", company: r.company ?? "" });
-const ACCOUNT_COLS = "id, email, role, display_name, skill, github_username, company";
+export type Account = { id: string; email: string; role: "student" | "recruiter"; displayName: string; skill: string; githubUsername: string; company: string; githubVerified: boolean; githubVerificationCode: string };
+type AccountRow = { id: string; email: string; role: string; display_name: string | null; skill: string | null; github_username: string | null; company: string | null; password_hash?: string | null; github_verification_code?: string | null; github_verified_username?: string | null };
+const toAccount = (r: AccountRow): Account => ({ id: r.id, email: r.email, role: r.role === "recruiter" ? "recruiter" : "student", displayName: r.display_name ?? "", skill: r.skill ?? "", githubUsername: r.github_username ?? "", company: r.company ?? "", githubVerified: !!r.github_verified_username && r.github_verified_username.toLowerCase() === (r.github_username ?? "").toLowerCase(), githubVerificationCode: r.github_verification_code ?? "" });
+const ACCOUNT_COLS = "id, email, role, display_name, skill, github_username, company, github_verification_code, github_verified_username";
 
 export async function createAccount(input: { id: string; email: string; passwordHash: string; role: string; displayName: string; company?: string }): Promise<Account | "exists" | undefined> {
   const rows = await query<AccountRow>(
@@ -376,7 +379,7 @@ export async function deleteAccountSession(tokenHash: string): Promise<boolean> 
 }
 export async function updateProfile(userId: string, p: { displayName: string; skill: string; githubUsername: string; company: string }): Promise<Account | undefined> {
   const rows = await query<AccountRow>(
-    `UPDATE users SET display_name=$2, skill=$3, github_username=$4, company=$5 WHERE id=$1 RETURNING ${ACCOUNT_COLS}`,
+    `UPDATE users SET display_name=$2, skill=$3, github_username=$4, company=$5, github_verified_username=CASE WHEN lower(coalesce(github_verified_username,''))=lower(coalesce($4,'')) THEN github_verified_username ELSE NULL END, github_verified_at=CASE WHEN lower(coalesce(github_verified_username,''))=lower(coalesce($4,'')) THEN github_verified_at ELSE NULL END WHERE id=$1 RETURNING ${ACCOUNT_COLS}`,
     [userId, p.displayName, p.skill || null, p.githubUsername || null, p.company || null]);
   return rows?.[0] ? toAccount(rows[0]) : undefined;
 }
@@ -432,4 +435,11 @@ export async function decideRevealRequest(requestId: string, studentId: string, 
      RETURNING credential_id, recruiter_id`, [requestId, studentId, approve ? "approved" : "denied"]);
   const r = rows?.[0];
   return r ? { credentialId: r.credential_id, recruiterId: r.recruiter_id } : undefined;
+}
+
+export async function setGitHubVerificationCode(userId: string, code: string): Promise<boolean> {
+  return run("UPDATE users SET github_verification_code=$2 WHERE id=$1", [userId, code]);
+}
+export async function markGitHubVerified(userId: string, username: string): Promise<boolean> {
+  return run("UPDATE users SET github_username=$2, github_verified_username=$2, github_verified_at=now() WHERE id=$1", [userId, username]);
 }

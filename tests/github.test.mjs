@@ -1,18 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 process.env.VERITY_SIGNING_SECRET ||= "test-signing-secret";
-const { mapGitHubEvents } = await import("../lib/github.ts");
+const { mapGitHubEvents, ownershipCodeFound } = await import("../lib/github.ts");
 const { assessIntegrity } = await import("../lib/integrity.ts");
 
-test("public GitHub events map to 30 daily records without the username", () => {
+test("public GitHub events map to 90 daily records without the username", () => {
   const asOf = new Date("2027-01-01T12:00:00.000Z");
   const result = mapGitHubEvents([
     { type: "PushEvent", created_at: "2027-01-01T10:00:00Z", repo: { name: "someone/project" }, payload: { size: 3 } },
     { type: "PullRequestEvent", created_at: "2026-12-31T10:00:00Z", repo: { name: "someone/other" }, payload: { action: "opened" } },
     { type: "WatchEvent", created_at: "2027-01-01T11:00:00Z", payload: {} },
-    { type: "PushEvent", created_at: "2026-11-01T10:00:00Z", payload: { size: 9 } },
+    { type: "PushEvent", created_at: "2026-09-01T10:00:00Z", payload: { size: 9 } },
   ], "TypeScript programming", asOf);
-  assert.equal(result.records.length, 30);
+  assert.equal(result.records.length, 90);
   assert.equal(result.activeDays, 2);
   assert.equal(result.totalTasks, 5);
   assert.equal(result.records.at(-1).tasks, 3);
@@ -32,4 +32,10 @@ test("sparse GitHub history is thin evidence, not a machine pattern", () => {
   assert.deepEqual(integrity.reasonCodes, []);
   assert.equal(integrity.requiresHumanReview, false);
   assert.equal(integrity.risk, "low");
+});
+
+test("ownership code must appear in bio or README text", () => {
+  assert.equal(ownershipCodeFound(["hi verity-abcd1234"], "verity-abcd1234"), true);
+  assert.equal(ownershipCodeFound(["hi", null], "verity-abcd1234"), false);
+  assert.equal(ownershipCodeFound(["verity-abcd1234"], "short"), false);
 });

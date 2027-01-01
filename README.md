@@ -90,7 +90,14 @@ npm run start
 Environment variables (server-side only): `GROQ_API_KEY`, `LLM_BASE_URL`,
 `LLM_MODEL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VERITY_SIGNING_SECRET`
 (at least 32 characters), `VERITY_REVIEWER_TOKEN`, and optionally
-`DATABASE_URL` (schema is created idempotently on first use).
+`DATABASE_URL` (schema is created idempotently on first use), and
+optionally `GITHUB_TOKEN`. Put `GITHUB_TOKEN` only in `.env.local`
+locally or in Vercel's environment settings in production — never in
+code or chat. It is sent server-side as an Authorization header and
+raises GitHub's REST rate limit; without it, the same public-activity
+requests run unauthenticated. It does not unlock a student's private
+activity — Verity still reads public events only. `/api/status`
+reports only `github.tokenConfigured` as a boolean, never the value.
 Students and recruiters use real accounts (email + hashed password,
 secure cookie sessions in Neon); only the reviewer role needs its key.
 

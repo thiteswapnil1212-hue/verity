@@ -263,8 +263,8 @@ export default function Home() {
     <div className="main">
     <main className="wrap">
       {tab === "student" && <section className="hero"><p className="eyebrow"><span className="eyebrow-line" />Verified skill records</p>
-        <h1>Check the work.<br />Get <em>proof.</em></h1>
-        <p>Three AI agents look at 30 days of work. The Captain decides the next step. You get a proof card — or a fair human review, never an auto-rejection.</p>
+        <h1>Check the work. Get <em>proof.</em></h1>
+        <p>Three AI agents check 90 days of real work. The Captain decides — proof card or fair human review, never an auto-rejection.</p>
         <ol className="steps" aria-label="How it works">
           {stepLabels.map((label, i) =>
             <li key={label} className={step > i ? "done" : step === i ? "current" : ""}><span>{step > i ? "✓" : i + 1}</span>{label}</li>)}
@@ -305,13 +305,13 @@ export default function Home() {
             <h2>{busy === "start" ? "Agents are checking your work…" : "Agent 3 is judging your answer…"}</h2>
             <ol className="working-steps">
               {(busy === "start"
-                ? [["Agent 1 · Evidence", "Reading 30 days of work"], ["Agent 2 · Integrity", "Looking for copy or machine patterns"], ["Captain", "Choosing: card, question, or human review"]]
+                ? [["Agent 1 · Evidence", "Reading 90 days of work"], ["Agent 2 · Integrity", "Looking for copy or machine patterns"], ["Captain", "Choosing: card, question, or human review"]]
                 : [["Agent 3 · Assessment", "Comparing your answer with your work"], ["Captain", "Choosing: card, another question, or human review"]]
               ).map(([name, what], i, all) => { const state = i < Math.min(workStep, all.length - 1) ? "done" : i === Math.min(workStep, all.length - 1) ? "active" : "queued"; return <li key={name} className={state} aria-current={state === "active" ? "step" : undefined}><span className="working-dot" aria-hidden="true">{state === "done" ? "✓" : ""}</span><div><b>{name} <small className="work-state">{state === "done" ? "done" : state === "active" ? "working now" : "next"}</small></b><p>{what}{state === "active" && <span className="typing" aria-hidden="true"><i /><i /><i /></span>}</p></div></li>; })}
             </ol>
             <p className="hint" role="status">Step {Math.min(workStep + 1, busy === "start" ? 3 : 2)} of {busy === "start" ? 3 : 2} — this runs live, each agent answers in turn, then their decisions appear below. It can take up to a minute.</p>
           </section>}
-          {!run && busy !== "start" && <div className="empty"><b>Three AI agents will speak here</b>Agent 1 Evidence: is there enough real work? Agent 2 Integrity: does it look copied or automated? Agent 3 Assessment: can the student answer one live question? Then the Captain chooses — proof card, another question, or human review.</div>}
+          {!run && busy !== "start" && <section className="panel agents-preview" aria-label="Three AI agents"><h2>Three AI agents will speak here</h2><ol className="agent-preview-list"><li><span>1</span><div><b>Agent 1 · Evidence</b><p>Is there enough real work?</p></div></li><li><span>2</span><div><b>Agent 2 · Integrity</b><p>Does it look copied or automated?</p></div></li><li><span>3</span><div><b>Agent 3 · Assessment</b><p>Can you explain your own work live?</p></div></li></ol><p className="captain-preview"><b>Then the Captain chooses</b> — proof card, another question, or human review.</p></section>}
           {run && <>
             <section className="panel"><h2>What the three AI agents found</h2>
               <p className="sub"><b>{text(obj(run.persona).displayName)}</b> · {text(obj(run.persona).skill)} · {run.source === "github" ? "real public GitHub work, username hidden" : "sample work record"}</p>

@@ -233,3 +233,18 @@ export async function decodeCredentialToken(token: string): Promise<Credential |
   const parsed = CredentialSchema.safeParse(payload.credential);
   return parsed.success ? parsed.data : undefined;
 }
+
+/** Read a credential token WITHOUT trusting it. Only for reporting an
+ *  edited card as changed — never for disclosure or issuance. */
+export function peekCredentialToken(token: string): Credential | undefined {
+  const [body, signature, ...rest] = token.split(".");
+  if (!body || !signature || rest.length > 0) return undefined;
+  const payloadBytes = decodeBase64Url(body);
+  if (payloadBytes === undefined) return undefined;
+  try {
+    const payload = JSON.parse(new TextDecoder().decode(payloadBytes)) as { kind?: string; credential?: unknown };
+    if (payload.kind !== "credential") return undefined;
+    const parsed = CredentialSchema.safeParse(payload.credential);
+    return parsed.success ? parsed.data : undefined;
+  } catch { return undefined; }
+}

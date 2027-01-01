@@ -1,6 +1,6 @@
 import { CredentialQuerySchema, apiState, auth, errorResponse, json, rateLimit, tooMany } from "../../../../lib/api.ts";
 import { seedDemoCredential } from "../../../../lib/api.ts";
-import { credentialSummary, decodeCredentialToken, verifyCredential, discloseIdentity, verifyStatelessToken } from "../../../../lib/credential.ts";
+import { credentialSummary, decodeCredentialToken, peekCredentialToken, verifyCredential, discloseIdentity, verifyStatelessToken } from "../../../../lib/credential.ts";
 import { credentialRevoked, findCredential, findGrantDisplayName, grantRevoked, recordAudit } from "../../../../lib/db.ts";
 export async function GET(request: Request): Promise<Response> {
   const verifyStarted = performance.now();
@@ -9,10 +9,13 @@ export async function GET(request: Request): Promise<Response> {
   const query = CredentialQuerySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams)); if (!query.success) return errorResponse(400, "invalid_input", "Credential query is invalid.");
   await seedDemoCredential();
   // Stateless first: a signed credential token verifies on any instance.
-  const credential = await decodeCredentialToken(query.data.credentialId) ?? await findCredential(query.data.credentialId) ?? apiState.credentials.get(query.data.credentialId);
+  const trusted = await decodeCredentialToken(query.data.credentialId) ?? await findCredential(query.data.credentialId) ?? apiState.credentials.get(query.data.credentialId);
+  // An edited card still reads as a card, but its seal no longer matches:
+  // report it plainly as changed instead of "not found".
+  const credential = trusted ?? peekCredentialToken(query.data.credentialId);
   if (!credential) return errorResponse(404, "not_found", "Credential not found.");
   const revoked = apiState.revokedCredentials.has(credential.id) || await credentialRevoked(credential.id);
-  const checked = await verifyCredential(credential, new Date(), revoked ? "revoked" : "active");
+  const checked = trusted ? await verifyCredential(credential, new Date(), revoked ? "revoked" : "active") : { valid: false, reason: "signature_mismatch" as const };
   const credentialFields = ["id", "issuer", "pseudonymousSubject", "skill", "workScore", "evidencePeriod", "confidence", "integrityStatus", "issuedAt", "expiresAt", "version"];
   const response: Record<string, unknown> = {
     synthetic: true,

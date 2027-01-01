@@ -75,6 +75,7 @@ export default function Home() {
   const [credentialId, setCredentialId] = useState("");
   const [identityToken, setIdentityToken] = useState("");
   const [disclosureToken, setDisclosureToken] = useState("");
+  const [cardViews, setCardViews] = useState<Json[] | null>(null);
   const [verify, setVerify] = useState<Json | null>(null);
   const [queue, setQueue] = useState<Json[] | null>(null);
   const [metrics, setMetrics] = useState<Json | null>(null);
@@ -347,12 +348,15 @@ export default function Home() {
                 <dt>Confidence</dt><dd>{pct(obj(obj(run.credential).confidence).score)}</dd>
                 <dt>Trust check</dt><dd>{trustText(obj(run.credential).integrityStatus)}</dd>
                 <dt>Issued by</dt><dd>{text(obj(run.credential).issuer)}</dd>
-                <dt>Your name</dt><dd>{text(obj(run.persona).displayName)} — hidden from employers until you reveal it</dd>
+                <dt>Your name</dt><dd>{text(obj(run.persona).displayName)} — <b>Name hidden</b> from recruiters. No college, no GitHub username, no repo names are shared.</dd>
 </dl>
               <div className="row"><button className="btn" onClick={() => act("copy", async () => { const link = `${window.location.origin}/app?tab=employer&card=${encodeURIComponent(text(obj(run.credential).id))}`; if (navigator.share) { await navigator.share({ title: "My Verity proof card", text: "Check my verified work — my name stays hidden until I reveal it.", url: link }); setNotice("Share link ready. The employer just opens it — no code to type."); } else { await navigator.clipboard.writeText(link); setNotice("Share link copied. Send it to an employer — they just open it, no code to type."); } })}>Share link</button>
                 <button className="btn secondary" onClick={() => { switchTab("employer"); act("verify", () => loadVerify(false), "employer"); }}>See employer view</button>
                 <button className="btn secondary" disabled={!!busy} onClick={() => setConfirm({ title: "Reveal your name?", body: "This one employer can see your name for 24 hours. Everyone else still sees only your work.", action: "Reveal my name", run: () => act("grant", grant) })}>Reveal my name</button>
+                <button className="btn secondary" disabled={!!busy} onClick={() => setConfirm({ title: "Stop sharing your name?", body: "Every name reveal ends now. Recruiters will again see only your work, with your name hidden.", action: "Stop sharing", run: () => act("stop", async () => { await api("/api/disclosure/revoke", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, ...(identityToken ? { identityToken } : {}) }) }); setDisclosureToken(""); setNotice("Name sharing stopped. Recruiters now see only your work — name hidden."); }) })}>Stop sharing</button>
+                <button className="btn secondary" disabled={!!busy} onClick={() => act("views", async () => { const d = await api("/api/credential/audit", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, ...(identityToken ? { identityToken } : {}) }) }); setCardViews(arr(d.events)); })}>Who saw my card</button>
                 <button className="btn danger" disabled={!!busy} onClick={() => setConfirm({ title: "Revoke this card?", body: "Employers will see this card as no longer valid. This cannot be undone.", action: "Revoke card", danger: true, run: () => act("revoke", async () => { await api("/api/credential/revoke", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, ...(identityToken ? { identityToken } : {}) }) }); setNotice("This card has been revoked. Employers will see it as no longer valid."); }) })}>Revoke card</button></div>
+              {cardViews !== null && <div className="next-steps"><h3>Who saw my card</h3>{cardViews.length === 0 ? <p className="hint">Nobody has opened your card yet.</p> : <ul className="proves">{cardViews.map((v, i) => <li key={i}>{fmtDate(v.at)} — {text(v.event) === "credential_verified" ? (v.nameSeen ? "A recruiter checked your card and saw your name (you revealed it)." : "A recruiter checked your card. Name hidden.") : text(v.event) === "disclosure_granted" ? "You revealed your name for 24 hours." : text(v.event) === "disclosure_stopped" ? "You stopped name sharing." : text(v.event) === "credential_revoked" ? "You revoked this card." : "Card activity recorded."}</li>)}</ul>}</div>}
             </section>}
             <section className="panel"><details className="access"><summary>How this decision was made</summary><p className="sub">Every check behind your result, in order.</p>
               <ol className="trace">{trace.map((t, i) => <li key={text(t.id)} style={{ animationDelay: `${i * 90}ms` }}><time>{new Date(text(t.occurredAt)).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</time>

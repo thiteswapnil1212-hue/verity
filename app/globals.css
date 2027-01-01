@@ -1066,3 +1066,22 @@ th,td{border-bottom-color:#e8e2d4}tbody tr:hover{background:#faf7ee}.bar{backgro
 .next-steps li b{color:#171a1d}
 .captain-preview{color:#e8e2d4}
 .captain-preview b{color:#fff}
+
+/* Audit fix: banner contrast, heading spacing, header bleed,
+   example watermark, viva emphasis. */
+.notice{color:#171a1d;font-weight:550}
+.notice.ok{background:#e3f2d8;border-color:#9dc98a;color:#173d0e}
+.notice.bad{background:#fbe3e0;border-color:#e5a49c;color:#5c140c}
+.notice .notice-close{color:inherit;opacity:.75}
+h1,h2,h3{letter-spacing:-.005em}
+.hero h1,.lp-hero h1{letter-spacing:-.01em}
+.panel h2,.card h3{letter-spacing:0}
+.lp-nav{overflow:hidden;max-width:100vw}
+.lp{overflow-x:clip}
+.sidebar{overflow-x:hidden}
+.example-wrap{position:relative}
+.example-watermark{display:inline-block;font-weight:800;letter-spacing:.08em;font-size:12px;color:#7a3b00;background:#ffe9c7;border:1.5px dashed #c98a2d;border-radius:6px;padding:5px 10px;margin:0 0 12px;transform:rotate(-1deg)}
+.viva-panel{border:2px solid var(--accent-2,#3f7d1e);box-shadow:0 10px 30px rgba(22,101,52,.14)}
+.can-do{font-size:16px;font-weight:650;color:#171a1d;background:#eef6e4;border:1px solid #cfe3b8;border-radius:8px;padding:10px 12px;margin:8px 0}
+.card-qr{display:flex;gap:14px;align-items:center;margin:14px 0}
+.card-qr img{border:1px solid var(--line);border-radius:8px;background:#fff;padding:6px}

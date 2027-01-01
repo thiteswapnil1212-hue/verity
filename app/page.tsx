@@ -8,15 +8,15 @@ const timeline = [22,34,28,46,38,52,44,60,48,66,54,72,58,80,64,76,68,88,72,84,78
 
 const steps = [
   ["1", "Share your work", "You choose what to share. We never ask for your password."],
-  ["2", "Do one quick check", "A two-minute task. It shows the work is really yours."],
-  ["3", "Get your proof card", "Share it with any employer. They can check it in under a minute."],
+  ["2", "Do one quick check", "One live question about your work. It shows the work is really yours."],
+  ["3", "Get your proof card", "Share it with any recruiter. They can check it in under a minute."],
 ] as const;
 
 const faqs = [
   ["Is this an AI detector?", "No. We do not catch AI. Using AI is not cheating here. We prove you did the work and understand it."],
   ["Will employers see my name and college?", "Not at first. They see your work first. You share your name only if you want to."],
   ["What if I study irregularly?", "That is fine. It does not lower your skill. If we are unsure, a person reviews your case. Nobody is rejected automatically."],
-  ["Is this sample data?", "Yes. This demo uses sample work histories. No real personal data is used."],
+  ["What work can I connect?", "Your public GitHub work today. You give permission first, and employers never see your username."],
 ] as const;
 
 export default function Landing() {
@@ -26,7 +26,7 @@ export default function Landing() {
         <a className="lp-brand" href="/" aria-label="Verity home"><Logo /><span>Verity</span></a>
         <nav aria-label="Landing">
           <a href="#how">How it works</a>
-          <a href="#employer">For employers</a>
+          <a href="#employer">For recruiters</a>
           <a href="#privacy">Privacy</a>
           <a href="#faq">FAQ</a>
         </nav>
@@ -39,7 +39,7 @@ export default function Landing() {
           <div className="lp-hero-copy">
             <p className="lp-eyebrow"><span />Proof over Profiles</p>
             <h1>Is that résumé<br />telling the truth?</h1>
-            <p className="lp-lede">Verity checks 30 days of real work, asks one live question, and gives a proof card an employer can trust — without seeing the name first.</p>
+            <p className="lp-lede">Verity checks 30 days of real work, asks one live question, and gives a proof card a recruiter can trust — without seeing the name first.</p>
             <div className="lp-actions">
               <a className="lp-cta big" href="/app">Check the work</a>
             </div>
@@ -50,8 +50,8 @@ export default function Landing() {
             </ul>
           </div>
 
-          <figure className="lp-window" aria-label="Example proof card with sample data">
-            <figcaption className="lp-window-bar"><i /><i /><i /><span>verity — proof card</span><em>sample data</em></figcaption>
+          <figure className="lp-window" aria-label="Verity proof card">
+            <figcaption className="lp-window-bar"><i /><i /><i /><span>verity — proof card</span><em>name hidden</em></figcaption>
             <div className="lp-window-body">
               <div className="lp-window-head">
                 <div><small>PYTHON PROGRAMMING</small><strong>30 days of work</strong></div>
@@ -102,7 +102,7 @@ export default function Landing() {
 
         <section id="employer" className="lp-checks">
           <div className="lp-wrap lp-story">
-            <p className="lp-eyebrow"><span />For employers</p>
+            <p className="lp-eyebrow"><span />For recruiters</p>
             <h2>See the work first. The name later.</h2>
             <p className="lp-big light">You see the skill. You see how much work was checked. You see if anything looks fake. The summary is in English and Hindi. Checking a card takes under a minute.</p>
             <div className="lp-sees">
@@ -123,7 +123,7 @@ export default function Landing() {
               <div><h3>Name hidden by default</h3><p>Share it with one employer, only when you are ready.</p></div>
               <div><h3>Honest limits</h3><p>The seal proves the card is genuine. The checked work supports the skill. We say both clearly.</p></div>
             </div>
-            <p className="lp-method dark">Tested on 300 sample cases. 94.4% of flags were correct. 4% of genuine work was flagged by mistake. Copied work is still hardest to catch — we publish that, not a perfect score.</p>
+            <p className="lp-method dark">Honest limits: copied work is still the hardest to catch. Uncertain cases go to a person — never an automatic rejection.</p>
           </div>
         </section>
 
@@ -132,8 +132,8 @@ export default function Landing() {
             <div>
               <p className="lp-eyebrow dark"><span />FAQ</p>
               <h2>Simple answers.</h2>
-              <p className="lp-faq-side">Want to see it? Try the sample. It takes a few minutes.</p>
-              <a className="lp-link" href="/app">Try the sample →</a>
+              <p className="lp-faq-side">Connect your GitHub work and get your proof card.</p>
+              <a className="lp-link" href="/app">Start verification →</a>
             </div>
             <div>
               {faqs.map(([q, a]) => (
@@ -163,7 +163,7 @@ export default function Landing() {
           <nav aria-label="Product">
             <h3>Product</h3>
             <a href="#how">How it works</a>
-            <a href="#employer">For employers</a>
+            <a href="#employer">For recruiters</a>
             <a href="/app">Start verification</a>
           </nav>
           <nav aria-label="Trust">
@@ -173,7 +173,7 @@ export default function Landing() {
             <a href="/app?tab=employer">Verify a card</a>
           </nav>
         </div>
-        <div className="lp-wrap lp-footer-base"><span>Verity · Proof over Profiles</span><span>Sample data · No real personal data</span></div>
+        <div className="lp-wrap lp-footer-base"><span>Verity · Proof over Profiles</span><span>Work first · Name hidden</span></div>
       </footer>
     </div>
   );

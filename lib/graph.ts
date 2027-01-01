@@ -17,6 +17,7 @@ export type VerificationInput = {
   evidenceConfidence: number;
   challengeScore?: number;
   explanation: string;
+  parameterSummary?: string;
 };
 
 type RunState = VerificationInput & {
@@ -37,6 +38,7 @@ const State = Annotation.Root({
   records: Annotation<readonly ActivityRecord[]>(), integrityRecords: Annotation<readonly IntegrityRecord[]>(),
   requiredSourceKinds: Annotation<readonly EvidenceSource["kind"][]>(), evidenceScore: Annotation<number>(),
   evidenceConfidence: Annotation<number>(), challengeScore: Annotation<number | undefined>(), explanation: Annotation<string>(),
+  parameterSummary: Annotation<string | undefined>(),
   verification: Annotation<RunState["verification"]>(), evidenceAttempts: Annotation<number>(),
   challengeRetries: Annotation<number>(), outcome: Annotation<RunState["outcome"]>(),
   trace: Annotation<TraceEvent[]>({ reducer: (left, right) => left.concat(right), default: () => [] }),
@@ -67,7 +69,7 @@ export function createVerificationGraph(agents: AgentSet = { evidence: evidenceA
           verification: { status: "collecting" as const, phase: "evidence" as const, updatedAt: new Date().toISOString() },
           trace: [event("evidence", "evidence_still_missing", { missingSources: missingEarly.join(",") })], outcome: null };
       }
-      const result = await agents.evidence({ sources: state.sources, requiredSourceKinds: state.requiredSourceKinds });
+      const result = await agents.evidence({ sources: state.sources, requiredSourceKinds: state.requiredSourceKinds, parameterSummary: state.parameterSummary });
       // Missing-source detection is deterministic; never let an LLM
       // invent or hide missing evidence, and never loop on its say-so.
       const presentKinds = new Set(state.sources.map((source) => source.kind));
@@ -98,7 +100,7 @@ export function createVerificationGraph(agents: AgentSet = { evidence: evidenceA
       // Deterministic integrity signal is authoritative: an LLM "clear"
       // recommendation can never override requiresHumanReview.
       const deterministic = assessIntegrity({ records: state.integrityRecords });
-      const result = await agents.integrity({ records: state.integrityRecords, priorIntegrity: deterministic });
+      const result = await agents.integrity({ records: state.integrityRecords, priorIntegrity: deterministic, parameterSummary: state.parameterSummary });
       if (result.status === "unavailable") return { llmUnavailable: true,
         // Deterministic integrity is authoritative either way: flagged
         // records go to a human, clean records proceed to the challenge.
@@ -132,7 +134,7 @@ export function createVerificationGraph(agents: AgentSet = { evidence: evidenceA
       const result = await agents.assessment({
         confidence: { score: state.evidenceConfidence, band: state.evidenceConfidence >= 0.75 ? "high" : state.evidenceConfidence >= 0.4 ? "moderate" : "low", factors: [] },
         integrity: { risk: state.integrityRisk, indicators: [], reasonCodes: [], evidenceReferences: [], requiresHumanReview: state.integrityRequiresReview },
-        challengeScore: state.challengeScore, explanation: state.explanation,
+        challengeScore: state.challengeScore, explanation: state.explanation, parameterSummary: state.parameterSummary,
       });
       if (result.status === "unavailable") {
         // Deterministic fallback on the server-scored challenge only.

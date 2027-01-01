@@ -14,13 +14,16 @@ export const maxDuration = 60;
 type Runner = (input: VerificationInput, threadId: string) => Promise<Awaited<ReturnType<typeof runVerification>>>;
 let runner: Runner = runVerification;
 export function setVerificationRunnerForTest(testRunner: Runner): void { runner = testRunner; }
-const Body = z.object({ personaId: z.string().min(1), consent: z.literal(true) });
+const Body = z.object({ personaId: z.string().min(1), consent: z.literal(true), displayName: z.string().trim().max(60).optional() });
 export async function POST(request: Request): Promise<Response> {
   const subject = auth(request, "student"); if (!subject) return errorResponse(401, "unauthorized", "Student authorization required.");
   if (!(await rateLimit(request, "verification-start", 20))) return tooMany();
   const parsed = await readJson(request, Body); if ("response" in parsed) return parsed.response;
   const persona = SYNTHETIC_PERSONAS.find((entry) => entry.id === parsed.value.personaId); if (!persona) return errorResponse(404, "not_found", "Synthetic persona not found.");
-  await recordConsent(subject, persona.displayName);
+  // Student may put their own name on the card; blank falls back to
+  // "Your name". The work record stays sample data either way.
+  const displayName = parsed.value.displayName?.replace(/[<>"']/g, "").trim() || "Your name";
+  await recordConsent(subject, displayName);
   const id = crypto.randomUUID();
   const records = persona.records.map((r, i) => ({ ...r, id: `${persona.id}-${i}`, witnessStatus: r.witnessRecord.status, edited: r.edited, revisionCount: r.revisionCount }));
   const metrics = calculateMetrics({ skillId: persona.skill, records: persona.records, asOf: new Date().toISOString() });
@@ -36,12 +39,12 @@ export async function POST(request: Request): Promise<Response> {
     // Signed attempt token: verifiable on any serverless instance, carries
     // the context needed to finish without shared memory.
     const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-    const token = await signStatelessToken({ kind: "challenge_attempt", verificationId: id, personaId: persona.id, displayName: persona.displayName, subject, challengeId: challenge.id, retries: 0, expiresAt });
+    const token = await signStatelessToken({ kind: "challenge_attempt", verificationId: id, personaId: persona.id, displayName, subject, challengeId: challenge.id, retries: 0, expiresAt });
     attempt = { token, expiresAt };
     apiState.tokenVerification.set(token, id);
   }
   const integrity = assessIntegrity({ records });
-  const row = { id, subject, persona: persona.id, displayName: persona.displayName, outcome: challengeRequired ? "challenge_required" : result.outcome ?? "human_review", trace: result.trace, reasons: integrity.reasonCodes.length ? [...integrity.reasonCodes] : result.trace.map((event) => event.event), evidenceReferences: records.map((record) => `activity:${record.id}`) };
+  const row = { id, subject, persona: persona.id, displayName, outcome: challengeRequired ? "challenge_required" : result.outcome ?? "human_review", trace: result.trace, reasons: integrity.reasonCodes.length ? [...integrity.reasonCodes] : result.trace.map((event) => event.event), evidenceReferences: records.map((record) => `activity:${record.id}`) };
   apiState.verifications.set(id, row);
   // Persist when PostgreSQL is configured; signed tokens remain the
   // fallback when it is not (helpers return false, never throw).
@@ -53,5 +56,5 @@ export async function POST(request: Request): Promise<Response> {
   const reviewCaseToken = row.outcome === "human_review"
     ? await makeReviewCaseToken({ verificationId: id, personaId: persona.id, displayName: row.displayName, reasons: row.reasons, evidenceReferences: row.evidenceReferences, synthetic: true })
     : undefined;
-  return json({ synthetic: true, personaId: persona.id, persona: { displayName: persona.displayName, headline: persona.headline, story: persona.story, skill: persona.skill }, metrics, integrity, ...(reviewCaseToken ? { reviewCaseToken } : {}), evidence: persona.records.map((r) => ({ date: r.date, hours: r.hours, tasks: r.tasks, difficulty: r.difficulty, errors: r.errors, witnessStatus: r.witnessRecord.status })), verificationId: id, traceId: row.trace.at(-1)?.id ?? id, outcome: row.outcome, ...(attempt && challenge ? { challenge: { challengeId: challenge.id, operation: challenge.operation, prompt: challenge.prompt, visibleTests: challenge.visibleExamples, ...attempt } } : {}), trace: row.trace });
+  return json({ synthetic: true, personaId: persona.id, persona: { displayName, headline: persona.headline, story: persona.story, skill: persona.skill }, metrics, integrity, ...(reviewCaseToken ? { reviewCaseToken } : {}), evidence: persona.records.map((r) => ({ date: r.date, hours: r.hours, tasks: r.tasks, difficulty: r.difficulty, errors: r.errors, witnessStatus: r.witnessRecord.status })), verificationId: id, traceId: row.trace.at(-1)?.id ?? id, outcome: row.outcome, ...(attempt && challenge ? { challenge: { challengeId: challenge.id, operation: challenge.operation, prompt: challenge.prompt, visibleTests: challenge.visibleExamples, ...attempt } } : {}), trace: row.trace });
 }

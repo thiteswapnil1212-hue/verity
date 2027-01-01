@@ -97,7 +97,7 @@ test("review decision requires reviewer authorization", async () => {
 test("genuine API flow resumes Captain after challenge and returns signed credential", async () => {
   setVerificationRunnerForTest(async (_input, id) => ({ outcome: null, trace: [], evidenceConfidence: 0.9, integrityRisk: "low", __interrupt__: [{ value: { kind: "challenge_required", verificationId: id } }] }));
   setVerificationResumerForTest(async () => ({ outcome: "issue", trace: [{ id: "trace-final", occurredAt: new Date().toISOString(), actor: "assessment", event: "issue", details: {} }], evidenceConfidence: 0.9, integrityRisk: "low" }));
-  const started = await startVerification(request("/api/verification/start", "POST", { personaId: "sample-a", consent: true }, process.env.VERITY_STUDENT_TOKEN));
+  const started = await startVerification(request("/api/verification/start", "POST", { personaId: "sample-a", consent: true, displayName: "Test Student" }, process.env.VERITY_STUDENT_TOKEN));
   const startBody = await started.json();
   assert.equal(startBody.outcome, "challenge_required");
   assert.ok(startBody.traceId && startBody.challenge.token);
@@ -133,7 +133,7 @@ test("challenge retry returns a new attempt and issues no credential", async () 
     if (resumeCalls === 1) return { outcome: null, trace: [], evidenceConfidence: 0.9, integrityRisk: "low", __interrupt__: [{ value: { kind: "challenge_required" } }] };
     return { outcome: "issue", trace: [], evidenceConfidence: 0.9, integrityRisk: "low" };
   });
-  const started = await startVerification(request("/api/verification/start", "POST", { personaId: "sample-a", consent: true }, process.env.VERITY_STUDENT_TOKEN));
+  const started = await startVerification(request("/api/verification/start", "POST", { personaId: "sample-a", consent: true, displayName: "Test Student" }, process.env.VERITY_STUDENT_TOKEN));
   const startBody = await started.json();
   const first = await submitChallenge(request("/api/challenge/submit", "POST", { token: startBody.challenge.token, verificationId: startBody.verificationId, submission: { operation: "sum_values_above_threshold", threshold: 0, explanation: "positive zero empty negative" } }, process.env.VERITY_STUDENT_TOKEN));
   const firstBody = await first.json();
@@ -157,7 +157,7 @@ test("challenge retry returns a new attempt and issues no credential", async () 
   assert.ok(disclosedBody.summaries.en.proves.length > 0);
   assert.ok(disclosedBody.summaries.hi.doesNotProve.length > 0);
   assert.ok(disclosedBody.fieldsDisclosed.includes("identity.displayName"));
-  assert.ok(disclosedBody.identity.displayName.includes("Aarav"));
+  assert.ok(disclosedBody.identity.displayName === "Test Student");
 });
 
 test("reviewer queue has seeded synthetic cases and signed case tokens decide statelessly", async () => {

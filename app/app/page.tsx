@@ -89,6 +89,7 @@ export default function Home() {
   const [scoreNote, setScoreNote] = useState("");
   const [confirm, setConfirm] = useState<{ title: string; body: string; action: string; danger?: boolean; run: () => void } | null>(null);
   const [timerReady, setTimerReady] = useState(false);
+  const [workStep, setWorkStep] = useState(0);
   const challengeRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => { const card = new URLSearchParams(window.location.search).get("card"); if (card) { setCredentialId(card); setSharedCard(card); setTab("employer"); } }, []);
@@ -114,6 +115,12 @@ export default function Home() {
     return () => io.disconnect();
   }, [challenge]);
   useEffect(() => {
+    if (busy !== "start" && busy !== "challenge") { setWorkStep(0); return; }
+    setWorkStep(0);
+    const id = setInterval(() => setWorkStep((v) => Math.min(v + 1, 2)), 2600);
+    return () => clearInterval(id);
+  }, [busy]);
+  useEffect(() => {
     if (!challenge || !timerReady) return;
     const id = setInterval(() => setSeconds((s) => Math.max(0, s - 1)), 1000);
     return () => clearInterval(id);
@@ -127,7 +134,7 @@ export default function Home() {
   function switchTab(id: string) { setTab(id); setError(null); setNotice(""); }
   function selectPersona(id: string) {
     if (id === persona) return;
-    setPersona(id); setRun(null); setChallenge(null); setExplanation("");
+    setPersona(id); setGithubUsername(""); setRun(null); setChallenge(null); setExplanation("");
     setCredentialId(""); setIdentityToken(""); setDisclosureToken(""); setVerify(null);
     setScoreNote(""); setError(null); setNotice("");
   }
@@ -153,7 +160,7 @@ export default function Home() {
   }
   async function start() {
     if (!tokens.student) throw new Error("Your session is still starting. Try again in a moment.");
-    const data = await api("/api/verification/start", tokens.student, { method: "POST", body: JSON.stringify({ personaId: persona, consent, displayName: studentName.trim(), githubUsername: githubUsername.trim() }) });
+    const data = await api("/api/verification/start", tokens.student, { method: "POST", body: JSON.stringify({ personaId: persona || "sample-a", consent, displayName: studentName.trim(), githubUsername: githubUsername.trim() }) });
     setScoreNote(""); setRun(data); rememberReviewCase(data); setChallenge(obj(data.challenge).token ? obj(data.challenge) : null); setExplanation("");
     setNotice(data.outcome === "challenge_required" ? "Your work looks consistent. One quick check remains." : data.outcome === "human_review" ? "A person will review this. You have not been rejected." : `Result: ${text(data.outcome).replaceAll("_", " ")}.`);
   }
@@ -197,7 +204,8 @@ export default function Home() {
     if (tokens.verifier) setVerify(await api(`/api/credential/verify?${q}`, tokens.verifier));
   }
 
-  const step = obj(run?.credential).id ? 3 : challenge ? 1 : run ? 1 : 0;
+  const step = obj(run?.credential).id ? 3 : run ? 1 : 0;
+  const stepLabels = run?.outcome === "human_review" && !obj(run?.credential).id ? ["Share your work", "Human review", "Get your proof card"] : ["Share your work", "Do one quick check", "Get your proof card"];
   const metricsObj = obj(run?.metrics), skill = obj(metricsObj.skillEvidence), confidence = obj(metricsObj.evidenceConfidence), integrity = obj(run?.integrity);
   const parameters = arr(skill.parameters), trace = arr(run?.trace), evidence = arr(run?.evidence);
   const maxTasks = Math.max(1, ...evidence.map((e) => Number(e.tasks) || 0));
@@ -216,7 +224,7 @@ export default function Home() {
     return [recommendationText(obj(t.details).recommendation), agentSource(t)].filter(Boolean).join(" ");
   };
   const checkers = [
-    { name: "Agent 1 · Evidence — enough work?", warn: false, waiting: !run, body: run ? `${activeDays} active days of work found in 30 days — enough to check properly.` : "Waiting for the work record.", source: agentLine("evidence") },
+    { name: "Agent 1 · Evidence — enough work?", warn: false, waiting: !run, body: run ? `${activeDays} active day${activeDays === 1 ? "" : "s"} in 30 days${activeDays ? `: ${evidence.filter((e) => Number(e.tasks) > 0).slice(0, 6).map((e) => `${fmtDate(e.date)} (${text(e.tasks)} task${Number(e.tasks) === 1 ? "" : "s"})`).join(", ")}${activeDays > 6 ? ", and more" : ""}` : ""}. ${activeDays < 5 ? "That is thin evidence, so confidence stays low — it is not treated as a machine pattern." : "Enough to check properly."}` : "Waiting for the work record.", source: agentLine("evidence") },
     { name: "Agent 2 · Integrity — copied or automated?", warn: text(integrity.risk) !== "low", waiting: !run, body: !run ? "Waiting." : integrityReasons.length ? integrityReasons.map(reasonText).join(". ") + "." : "No copy or machine pattern found.", source: agentLine("integrity") },
     { name: "Agent 3 · Assessment — really yours?", warn: false, waiting: !hasCard && !agentEvent("assessment"), body: hasCard ? "Live question answered well — the work is really theirs." : challenge ? "One live question remains, below. This agent judges your answer." : run?.outcome === "human_review" ? "Not reached — the Captain sent the case to a person first." : "Waiting for the live question.", source: agentLine("assessment") },
   ];
@@ -233,13 +241,13 @@ export default function Home() {
         {[["student", "My verification"], ["employer", "Verify a card"]].map(([id, label]) =>
           <button key={id} aria-selected={tab === id} onClick={() => switchTab(id)}>{icon(portalIcons[id])}{label}</button>)}
       </nav>
-      <div className="side-label demo-label">Demo tools</div>
-      <nav className="tabs demo-tabs" aria-label="Demo tools">
-        {[["reviewer", "Review queue"], ["metrics", "How we test"]].map(([id, label]) =>
-          <button key={id} aria-selected={tab === id} onClick={() => switchTab(id)}>{icon(portalIcons[id])}{label}</button>)}
-      </nav>
+      <details className="reviewer-access"><summary>Reviewer access</summary>
+        <nav className="tabs demo-tabs" aria-label="Reviewer tools">
+          {[["reviewer", "Review queue"], ["metrics", "How we test"]].map(([id, label]) =>
+            <button key={id} aria-selected={tab === id} onClick={() => switchTab(id)}>{icon(portalIcons[id])}{label}</button>)}
+        </nav></details>
       <div className="side-foot">
-        <span className="synthetic"><span className={`dot ${status && obj(status.llm).configured ? "on" : ""}`} />Sample data for demonstration</span>
+        <span className="synthetic"><span className={`dot ${status && obj(status.llm).configured ? "on" : ""}`} />{githubUsername.trim() || run?.source === "github" ? "Real public GitHub work" : "Sample data for demonstration"}</span>
         <p className="side-note">Your work, our confidence, and trust checks are always shown separately. Nobody is rejected automatically.</p>
       </div>
     </aside>
@@ -249,7 +257,7 @@ export default function Home() {
         <h1>Check the work.<br />Get <em>proof.</em></h1>
         <p>Three AI agents look at 30 days of work. The Captain decides the next step. You get a proof card — or a fair human review, never an auto-rejection.</p>
         <ol className="steps" aria-label="How it works">
-          {["Share your work", "Do one quick check", "Get your proof card"].map((label, i) =>
+          {stepLabels.map((label, i) =>
             <li key={label} className={step > i ? "done" : step === i ? "current" : ""}><span>{step > i ? "✓" : i + 1}</span>{label}</li>)}
         </ol></section>}
       {errorBox("global")}
@@ -259,8 +267,8 @@ export default function Home() {
         <section className="panel" aria-labelledby="start-h"><h2 id="start-h">Connect your work</h2>
           <p className="sub">Use your real public GitHub work, or try a sample case first.</p>
           <label htmlFor="github-username">GitHub username <span className="hint">(optional, coding work only — employers never see it)</span></label>
-          <input id="github-username" value={githubUsername} maxLength={39} onChange={(e) => setGithubUsername(e.target.value)} placeholder="e.g. your-github-name" autoComplete="off" />
-          <p className="hint">Only your public activity from the last 30 days is read. Leave it empty to use a sample case:</p>
+          <input id="github-username" value={githubUsername} maxLength={39} onChange={(e) => { setGithubUsername(e.target.value); setPersona(e.target.value.trim() ? "" : "sample-a"); }} placeholder="e.g. your-github-name" autoComplete="off" />
+          <p className="hint">Only your public activity from the last 30 days is read.{githubUsername.trim() ? " Sample cases are off — your real work will be checked." : " Leave it empty to use a sample case:"}</p>
           <label htmlFor="student-name">Your name <span className="hint">(optional — employers cannot see it until you reveal it)</span></label>
           <input id="student-name" value={studentName} maxLength={60} onChange={(e) => setStudentName(e.target.value)} placeholder="Your name" autoComplete="name" />
           <div className="personas">{mainPersonas.map(([id, label, desc]) =>
@@ -280,9 +288,9 @@ export default function Home() {
               {(busy === "start"
                 ? [["Agent 1 · Evidence", "Reading 30 days of work"], ["Agent 2 · Integrity", "Looking for copy or machine patterns"], ["Captain", "Choosing: card, question, or human review"]]
                 : [["Agent 3 · Assessment", "Comparing your answer with your work"], ["Captain", "Choosing: card, another question, or human review"]]
-              ).map(([name, what], i) => <li key={name} style={{ animationDelay: `${i * 800}ms` }}><span className="working-dot" aria-hidden="true" /><div><b>{name}</b><p>{what}<span className="typing" aria-hidden="true"><i /><i /><i /></span></p></div></li>)}
+              ).map(([name, what], i, all) => { const state = i < Math.min(workStep, all.length - 1) ? "done" : i === Math.min(workStep, all.length - 1) ? "active" : "queued"; return <li key={name} className={state} aria-current={state === "active" ? "step" : undefined}><span className="working-dot" aria-hidden="true">{state === "done" ? "✓" : ""}</span><div><b>{name} <small className="work-state">{state === "done" ? "done" : state === "active" ? "working now" : "next"}</small></b><p>{what}{state === "active" && <span className="typing" aria-hidden="true"><i /><i /><i /></span>}</p></div></li>; })}
             </ol>
-            <p className="hint">This runs live — each agent answers in turn, then their decisions appear below.</p>
+            <p className="hint" role="status">Step {Math.min(workStep + 1, busy === "start" ? 3 : 2)} of {busy === "start" ? 3 : 2} — this runs live, each agent answers in turn, then their decisions appear below. It can take up to a minute.</p>
           </section>}
           {!run && busy !== "start" && <div className="empty"><b>Three AI agents will speak here</b>Agent 1 Evidence: is there enough real work? Agent 2 Integrity: does it look copied or automated? Agent 3 Assessment: can the student answer one live question? Then the Captain chooses — proof card, another question, or human review.</div>}
           {run && <>
@@ -292,6 +300,11 @@ export default function Home() {
                 <ol className="route" aria-label="Captain routing">{[["card", "Proof card"], ["question", "Another question"], ["review", "Human review"]].map(([id, label]) => <li key={id} className={captainRoute === id ? "chosen" : ""} aria-current={captainRoute === id ? "step" : undefined}>{captainRoute === id ? "→ " : ""}{label}</li>)}</ol>
                 <p className="route-note">The agents recommend. The Captain routes. Score and card rules stay fixed in code — an AI agent alone cannot issue a card.</p></div>
               <ol className="checkers">{checkers.map((c, i) => <li key={c.name} className={`${c.warn ? "warn" : ""} ${c.waiting ? "waiting" : ""}`} style={{ animationDelay: `${i * 160}ms` }}><span className="tick" aria-hidden="true">{c.waiting ? "…" : c.warn ? "!" : "✓"}</span><div><b>{c.name}</b><p>{c.body}</p>{c.source && <p className="agent-source">{c.source}</p>}</div></li>)}</ol>
+              {run.outcome === "human_review" && !hasCard && <div className="next-steps" role="status"><h3>What happens next</h3>
+                <ol><li><b>Wait for a person.</b> A reviewer looks at the same evidence the agents saw and decides. There is no fixed wait time yet — keep your reference below and check back here.</li>
+                <li><b>Your reference:</b> <code>{text(run.verificationId).slice(0, 8)}</code> — quote it if you ask about this case.</li>
+                <li><b>Share status:</b> no proof card exists yet, so there is nothing to share with an employer until the review finishes.</li>
+                <li><b>Meanwhile:</b> more public work over the coming days makes the next check stronger. You have not been rejected.</li></ol></div>}
               <div className="kpis">
                 <div className="kpi"><small>Work</small><strong>{pct(skill.aggregateScore)}</strong><span>Based on your activity</span></div>
                 <div className="kpi blue"><small>Trust</small><strong>{pct(confidence.score)}</strong><span>{run.outcome === "human_review" ? "How complete the records are" : `${text(confidence.band)} confidence`}</span></div>
@@ -353,8 +366,9 @@ export default function Home() {
 
       {tab === "employer" && <section className="panel" style={{ maxWidth: 760 }}><h2>Check a proof card</h2>
         <p className="sub">Open the share link the student sent you — the card checks itself. You see their verified work, not their name, unless they chose to reveal it.</p>
-        {!credentialId && <div className="empty"><b>No card opened yet</b>Ask the student for their share link and open it. Nothing to type here.</div>}
-        <div className="row"><button className="btn" disabled={!!busy || !credentialId} onClick={() => act("verify", () => loadVerify(false), "employer")}>Check this card again</button>
+        {!credentialId && <div className="empty"><b>No card opened yet</b>Ask the student for their share link and open it — nothing to type. Or open a sample card to see exactly what a genuine check looks like, name hidden.</div>}
+        <div className="row">{!credentialId && <button className="btn" disabled={!!busy || !tokens.verifier} onClick={() => act("sample", async () => { const d = await api("/api/credential/sample", tokens.verifier); const id = text(d.credentialId); setCredentialId(id); setVerify(null); const q = new URLSearchParams({ credentialId: id, discloseIdentity: "false", verifierId: "employer-demo" }); setVerify(await api(`/api/credential/verify?${q}`, tokens.verifier)); setNotice("This is a sample card. A real student's card checks the same way, with their name hidden."); }, "employer")}>{busy === "sample" ? "Opening sample…" : "Open sample card"}</button>}
+        <button className="btn" disabled={!!busy || !credentialId} onClick={() => act("verify", () => loadVerify(false), "employer")}>Check this card again</button>
         <button className="btn secondary" disabled={!!busy || !credentialId} onClick={() => act("edited", async () => { setVerify(null);
           // Demo: change one word inside the card code, keep the old seal.
           // Verification must fail, showing edits cannot pass unnoticed.
@@ -367,7 +381,11 @@ export default function Home() {
           setVerify(await api(`/api/credential/verify?${q}`, tokens.verifier));
           setNotice("One word was changed inside the card. Watch it fail the check.");
         }, "employer")}>Try an edited card</button></div>
-        <p className="hint">The candidate's name appears only if they chose to share it with you.</p>{errorBox("employer")}
+        <p className="hint">The candidate's name appears only if they chose to share it with you.</p>
+        <div className="next-steps"><h3>What to do next</h3><ol>
+          <li><b>Genuine card, name hidden:</b> judge the work first. Ask the student to reveal their name when you are ready to talk.</li>
+          <li><b>Changed or revoked card:</b> do not trust it — ask the candidate for a fresh share link.</li>
+          <li><b>No link yet:</b> ask the student to send their Verity share link. Never ask for their password or username.</li></ol></div>{errorBox("employer")}
         {verify && <div style={{ marginTop: 20 }}>
           <p className={`verdict-line ${verify.valid ? "good" : "bad"}`}>{verify.valid ? (obj(verify.identity).displayName ? `✓ Genuine card. Name shared: ${text(obj(verify.identity).displayName)}` : "✓ Genuine card. Name hidden.") : text(verify.reason) === "revoked" ? "✕ This card was revoked." : "✕ This card was changed. Do not trust it."}</p>
           <p className="sub">{verify.valid ? "The work below was checked. The name appears only if the student shares it with you." : "One changed word breaks the seal. Ask the candidate for a fresh card."}</p>

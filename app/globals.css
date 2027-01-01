@@ -743,3 +743,18 @@ tbody tr:hover{background:#141b22}
 .typing i:nth-child(2){animation-delay:.18s}.typing i:nth-child(3){animation-delay:.36s}
 .captain{animation:fade-up .5s ease both}
 @media(prefers-reduced-motion:reduce){.working-steps li,.working-dot,.typing i,.captain,.checkers li{animation:none!important}}
+
+/* ---------- Real-user test fixes ---------- */
+.btn:disabled{opacity:.38;filter:grayscale(.6);cursor:not-allowed;box-shadow:none!important;transform:none!important}
+.reviewer-access{margin-top:26px}
+.reviewer-access summary{cursor:pointer;color:#5f6b76;font-size:12px;letter-spacing:.08em;text-transform:uppercase;padding:6px 4px}
+.reviewer-access .tabs{margin-top:6px}
+.next-steps{border:1px solid #33414f;border-radius:12px;padding:16px 18px;margin:16px 0;background:#111820}
+.next-steps h3{margin:0 0 10px;color:#fff}
+.next-steps ol{margin:0;padding-left:20px;display:grid;gap:8px;color:#c3cdd6;line-height:1.55}
+.next-steps code{color:#d9f99d;font-family:var(--font-mono),monospace}
+.working-steps li.queued{opacity:.45;animation:none}
+.working-steps li.done{animation:none;border-color:#33431f}
+.working-steps li.done .working-dot{animation:none;background:#1d2b12;color:#a3e635;display:grid;place-items:center;font-size:10px;font-weight:800;width:20px;height:20px;margin-top:2px}
+.work-state{color:#a3e635;font-family:var(--font-mono),monospace;font-size:11px;text-transform:uppercase;letter-spacing:.08em;margin-left:6px}
+.working-steps li.queued .work-state{color:#8b96a1}

@@ -23,3 +23,12 @@ test("database helpers fall back honestly without DATABASE_URL", async () => {
   assert.equal(await db.listOpenReviewCases(), undefined);
   assert.equal(await db.recordReviewDecision("v1", "continue_review"), false);
 });
+
+const auth = await import("../lib/auth.ts");
+test("passwords are hashed and verified, never stored plain", () => {
+  const stored = auth.hashPassword("correct horse battery");
+  assert.ok(stored.startsWith("scrypt:"));
+  assert.ok(!stored.includes("correct horse"));
+  assert.equal(auth.verifyPassword("correct horse battery", stored), true);
+  assert.equal(auth.verifyPassword("wrong password", stored), false);
+});

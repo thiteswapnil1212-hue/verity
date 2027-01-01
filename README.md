@@ -102,8 +102,11 @@ protect the model quota.
 
 Synthetic archetype labels are generator labels, not real-world ground
 truth, and metrics measure the integrity detector on synthetic data.
-Demo sessions stand in for real accounts; production needs per-user auth,
-asymmetric public-key verification, and a real work-tool connection
+Real student and recruiter accounts (email + hashed password, secure
+cookie sessions in Neon) hold persistent profiles, proof cards,
+blind skill search, shortlists and student-approved name reveal.
+Production still needs email verification, password reset, asymmetric
+public-key verification, and more work-tool connections
 (Rings per sponsor docs). Token payloads are readable, not encrypted, so
 identity travels only in its own student-held claim.
 

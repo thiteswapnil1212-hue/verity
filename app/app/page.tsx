@@ -91,9 +91,17 @@ export default function Home() {
   const [confirm, setConfirm] = useState<{ title: string; body: string; action: string; danger?: boolean; run: () => void } | null>(null);
   const [timerReady, setTimerReady] = useState(false);
   const [workStep, setWorkStep] = useState(0);
+  const [account, setAccount] = useState<Json | null>(null);
+  const [me, setMe] = useState<Json | null>(null);
+  const [authForm, setAuthForm] = useState({ email: "", password: "", name: "", company: "", role: "student", mode: "register" });
+  const [searchSkill, setSearchSkill] = useState("");
+  const [profiles, setProfiles] = useState<Json[] | null>(null);
   const challengeRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => { const card = new URLSearchParams(window.location.search).get("card"); if (card) { setCredentialId(card); setSharedCard(card); setTab("employer"); } }, []);
+  async function loadMe() { const d = await api("/api/auth/me", ""); setMe(d); setAccount(obj(d.account).id ? obj(d.account) : null);
+    if (obj(d.account).role === "student") { setStudentName(text(obj(d.account).displayName)); setGithubUsername(text(obj(d.account).githubUsername)); } }
+  useEffect(() => { loadMe().catch(() => {}); }, []);
   useEffect(() => { api("/api/status", "").then(setStatus).catch(() => setStatus(null)); }, []);
   useEffect(() => { api("/api/session", "").then((d) => setTokens((t) => ({ ...t, student: text(d.student), verifier: text(d.verifier) }))).catch(() => setError({ message: "We could not start your session. Please refresh the page.", scope: "global" })); }, []);
   useEffect(() => {
@@ -239,7 +247,7 @@ export default function Home() {
       </a>
       <div className="side-label">Menu</div>
       <nav className="tabs" aria-label="Main">
-        {[["student", "My verification"], ["employer", "Verify a card"]].map(([id, label]) =>
+        {[["account", account ? "My profile" : "Sign in"], ["student", "My verification"], ["recruiter", "Find students"], ["employer", "Verify a card"]].map(([id, label]) =>
           <button key={id} aria-selected={tab === id} onClick={() => switchTab(id)}>{icon(portalIcons[id])}{label}</button>)}
       </nav>
       <details className="reviewer-access"><summary>Reviewer access</summary>
@@ -269,7 +277,18 @@ export default function Home() {
           <p className="sub">Connect your real public GitHub work. Recruiters see the work, never your username.</p>
           <label htmlFor="github-username">GitHub username <span className="hint">(coding work — recruiters never see it)</span></label>
           <input id="github-username" value={githubUsername} maxLength={39} onChange={(e) => { setGithubUsername(e.target.value); setPersona(""); }} placeholder="e.g. your-github-name" autoComplete="off" />
-          <p className="hint">Only your public activity from the last 30 days is read, with your permission.</p>
+          <p className="hint">Only your public activity from the last 90 days is read, with your permission.</p>
+          {githubUsername.trim() && <div className="empty">
+            {account?.githubVerified && text(account.githubUsername).toLowerCase() === githubUsername.trim().toLowerCase()
+              ? <><b>✓ GitHub ownership verified</b>This work is yours. Recruiters still never see your username.</>
+              : <><b>Prove this GitHub is yours</b>
+                {account ? <>Put this code in your GitHub bio or profile README: <b>{text(account.githubVerificationCode) || "tap Get my code"}</b>. Only you can edit those, so the code proves the work is yours. Unverified work cannot get a verified card.</>
+                : <>Sign in as a student first. You will get a code to put in your GitHub bio or profile README.</>}
+                <div className="actions">
+                  <button className="btn secondary" disabled={!!busy || !account} onClick={() => act("ghcode", async () => { const d = await api("/api/github/verify", "", { method: "POST", body: JSON.stringify({ githubUsername: githubUsername.trim(), check: false }) }); setNotice(`Your code is ${text(d.code)}. Put it in your GitHub bio or profile README.`); await loadMe(); })}>Get my code</button>
+                  <button className="btn secondary" disabled={!!busy || !account} onClick={() => act("ghverify", async () => { const d = await api("/api/github/verify", "", { method: "POST", body: JSON.stringify({ githubUsername: githubUsername.trim(), check: true }) }); setNotice(text(d.message)); await loadMe(); })}>Verify ownership</button>
+                </div></>}
+          </div>}
           <label htmlFor="student-name">Your name <span className="hint">(recruiters cannot see it until you reveal it)</span></label>
           <input id="student-name" value={studentName} maxLength={60} onChange={(e) => setStudentName(e.target.value)} placeholder="Your name" autoComplete="name" />
           <details className="more-cases reviewer-cases"><summary>Reviewer access — evaluation cases</summary>
@@ -366,6 +385,100 @@ export default function Home() {
           </>}
         </div>
       </div>}
+
+
+      {tab === "account" && <section className="panel" style={{ maxWidth: 760 }}>
+        {!account ? <>
+          <h2>{authForm.mode === "register" ? "Create your account" : "Sign in"}</h2>
+          <p className="sub">Students keep their profile and proof card here. Recruiters search verified work without seeing names.</p>
+          <div className="row" role="tablist" aria-label="Account type">
+            {[["student", "I am a student"], ["recruiter", "I am a recruiter"]].map(([r, label]) =>
+              <button key={r} className={`btn small ${authForm.role === r ? "" : "secondary"}`} aria-pressed={authForm.role === r} onClick={() => setAuthForm({ ...authForm, role: r })}>{label}</button>)}
+          </div>
+          <label htmlFor="auth-name">Your name</label>
+          <input id="auth-name" value={authForm.name} maxLength={60} onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })} autoComplete="name" />
+          {authForm.role === "recruiter" && <><label htmlFor="auth-company">Company</label>
+          <input id="auth-company" value={authForm.company} maxLength={80} onChange={(e) => setAuthForm({ ...authForm, company: e.target.value })} autoComplete="organization" /></>}
+          <label htmlFor="auth-email">Email</label>
+          <input id="auth-email" type="email" value={authForm.email} maxLength={160} onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })} autoComplete="email" />
+          <label htmlFor="auth-password">Password</label>
+          <input id="auth-password" type="password" value={authForm.password} maxLength={200} onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })} autoComplete={authForm.mode === "register" ? "new-password" : "current-password"} />
+          {errorBox("account")}
+          <div className="row">
+            <button className="btn" disabled={!!busy || !authForm.email || authForm.password.length < 8 || (authForm.mode === "register" && !authForm.name.trim())}
+              onClick={() => act("auth", async () => { await api(`/api/auth/${authForm.mode}`, "", { method: "POST", body: JSON.stringify(authForm) }); await loadMe(); setNotice(authForm.role === "student" ? "Welcome. Connect your GitHub work to get your proof card." : "Welcome. Search verified students by skill — names stay hidden."); switchTab(authForm.role === "student" ? "student" : "recruiter"); }, "account")}>
+              {authForm.mode === "register" ? "Create account" : "Sign in"}</button>
+            <button className="btn secondary" onClick={() => setAuthForm({ ...authForm, mode: authForm.mode === "register" ? "login" : "register" })}>
+              {authForm.mode === "register" ? "I already have an account" : "Create a new account"}</button>
+          </div>
+          <p className="hint">Password is stored hashed. Nobody sees your name in search until you approve it.</p>
+        </> : <>
+          <h2>{text(account.displayName)}</h2>
+          <p className="sub">{text(account.email)} · {text(account.role) === "recruiter" ? `Recruiter${account.company ? ` · ${text(account.company)}` : ""}` : "Student"}</p>
+          {errorBox("account")}
+          {text(account.role) === "student" && <>
+            <label htmlFor="profile-name">Name <span className="hint">(hidden from recruiters)</span></label>
+            <input id="profile-name" value={studentName} maxLength={60} onChange={(e) => setStudentName(e.target.value)} />
+            <label htmlFor="profile-github">GitHub username <span className="hint">(hidden from recruiters)</span></label>
+            <input id="profile-github" value={githubUsername} maxLength={39} onChange={(e) => setGithubUsername(e.target.value)} />
+            <label htmlFor="profile-skill-input">Skill</label>
+            <input defaultValue={text(account.skill)} maxLength={60} id="profile-skill-input" />
+            <div className="row">
+              <button className="btn secondary" disabled={!!busy} onClick={() => act("profile", async () => { const skill = (document.getElementById("profile-skill-input") as HTMLInputElement)?.value ?? ""; await api("/api/profile", "", { method: "PATCH", body: JSON.stringify({ name: studentName, skill, githubUsername, company: "" }) }); await loadMe(); setNotice("Profile saved."); }, "account")}>Save profile</button>
+              <button className="btn" onClick={() => switchTab("student")}>{obj(me?.card).credentialId ? "Re-check my work" : "Get my proof card"}</button>
+            </div>
+            {obj(me?.card).credentialId ? <div className="next-steps"><h3>My proof card</h3>
+              <dl className="dl"><dt>Skill</dt><dd>{text(obj(me?.card).skill)}</dd>
+              <dt>Work</dt><dd>{pct(obj(me?.card).workScore)}</dd>
+              <dt>Trust</dt><dd>{pct(obj(me?.card).confidence)} confidence · {trustText(obj(me?.card).integrityStatus)}</dd>
+              <dt>Valid until</dt><dd>{fmtDate(obj(me?.card).expiresAt)}{obj(me?.card).revoked ? " · Revoked" : ""}</dd>
+              <dt>Name</dt><dd><b>Name hidden</b> in search. Recruiters must ask, you decide.</dd></dl>
+              {obj(me?.card).shareToken ? <button className="btn secondary" onClick={() => act("copy2", async () => { await navigator.clipboard.writeText(`${window.location.origin}/app?tab=employer&card=${encodeURIComponent(text(obj(me?.card).shareToken))}`); setNotice("Share link copied."); })}>Copy share link</button> : null}
+            </div> : <div className="empty"><b>No proof card yet</b>Connect your GitHub work and answer one live question. Your card will stay here.</div>}
+            <h3>Name requests</h3>
+            {arr(me?.revealRequests).length === 0 ? <p className="hint">No recruiter has asked for your name yet.</p> :
+              <ul className="proves">{arr(me?.revealRequests).map((r) => <li key={text(r.id)}>{text(r.company)} asked to see your name — {text(r.status)}.
+                {text(r.status) === "pending" && <span className="row" style={{ display: "inline-flex", marginLeft: 8 }}>
+                  <button className="btn small" disabled={!!busy} onClick={() => act("reveal", async () => { await api("/api/student/reveal-decision", "", { method: "POST", body: JSON.stringify({ requestId: r.id, approve: true }) }); await loadMe(); setNotice("Name shared with this recruiter for 24 hours."); }, "account")}>Approve</button>
+                  <button className="btn small secondary" disabled={!!busy} onClick={() => act("reveal", async () => { await api("/api/student/reveal-decision", "", { method: "POST", body: JSON.stringify({ requestId: r.id, approve: false }) }); await loadMe(); setNotice("Request denied. Your name stays hidden."); }, "account")}>Deny</button></span>}
+              </li>)}</ul>}
+            <h3>Who saw my card</h3>
+            {arr(me?.audit).length === 0 ? <p className="hint">Nobody has opened your card yet.</p> :
+              <ul className="proves">{arr(me?.audit).slice(0, 10).map((v, i) => <li key={i}>{fmtDate(v.at)} — {text(v.event) === "credential_verified" ? (v.nameSeen ? "Card checked, name seen (you approved)." : "Card checked. Name hidden.") : text(v.event) === "reveal_requested" ? "A recruiter asked for your name." : text(v.event).replaceAll("_", " ")}</li>)}</ul>}
+          </>}
+          {text(account.role) === "recruiter" && <>
+            <p className="sub">Search verified students by skill. Names stay hidden until a student approves your request.</p>
+            <button className="btn" onClick={() => switchTab("recruiter")}>Find students</button>
+            <h3>My shortlist</h3>
+            {arr(me?.shortlist).length === 0 ? <p className="hint">No students shortlisted yet.</p> :
+              <ul className="proves">{arr(me?.shortlist).map((pr) => <li key={text(pr.credentialId)}>{text(pr.skill)} · Work {pct(pr.workScore)} · {pr.revealedName ? text(pr.revealedName) : "Name hidden"}</li>)}</ul>}
+          </>}
+          <div className="row"><button className="btn secondary" disabled={!!busy} onClick={() => act("logout", async () => { await api("/api/auth/logout", "", { method: "POST", body: "{}" }); setAccount(null); setMe(null); setNotice("Signed out."); }, "account")}>Sign out</button></div>
+        </>}
+      </section>}
+
+      {tab === "recruiter" && <section className="panel" style={{ maxWidth: 860 }}>
+        <h2>Find verified students</h2>
+        <p className="sub">Search by skill only — no name, no college, no GitHub username. Judge the work first, then ask for the name.</p>
+        {!account || text(account.role) !== "recruiter" ? <div className="empty"><b>Recruiter account needed</b>Create a recruiter account to search verified students.
+          <div className="row"><button className="btn" onClick={() => { setAuthForm({ ...authForm, role: "recruiter" }); switchTab("account"); }}>Create recruiter account</button></div></div> : <>
+        <label htmlFor="search-skill">Skill</label>
+        <input id="search-skill" value={searchSkill} maxLength={60} onChange={(e) => setSearchSkill(e.target.value)} placeholder="e.g. TypeScript, Python" />
+        {errorBox("recruiter")}
+        <button className="btn" disabled={!!busy} onClick={() => act("search", async () => { setProfiles(arr((await api(`/api/recruiter/search?skill=${encodeURIComponent(searchSkill)}`, "")).profiles)); }, "recruiter")}>{busy === "search" ? "Searching…" : "Search students"}</button>
+        {profiles !== null && (profiles.length === 0 ? <div className="empty" style={{ marginTop: 16 }}><b>No verified students yet for this skill</b>Try another skill, or check back as students get verified.</div> :
+          <div style={{ marginTop: 16 }}>{profiles.map((pr) => <div key={text(pr.credentialId)} className="next-steps">
+            <h3>{text(pr.skill)} {pr.revealedName ? `· ${text(pr.revealedName)}` : "· Name hidden"}</h3>
+            <dl className="dl"><dt>Work</dt><dd>{pct(pr.workScore)}</dd><dt>Trust</dt><dd>{pct(pr.confidence)} confidence · {trustText(pr.integrityStatus)}</dd>
+            <dt>Work period</dt><dd>{fmtDate(obj(pr.evidencePeriod).start)} to {fmtDate(obj(pr.evidencePeriod).end)}</dd>
+            <dt>Card valid until</dt><dd>{fmtDate(pr.expiresAt)}</dd></dl>
+            <div className="row">
+              <button className="btn small secondary" disabled={!!busy} onClick={() => act("shortlist", async () => { await api("/api/recruiter/shortlist", "", { method: "POST", body: JSON.stringify({ credentialId: pr.credentialId, save: !pr.shortlisted }) }); setProfiles(profiles.map((x) => x.credentialId === pr.credentialId ? { ...x, shortlisted: !pr.shortlisted } : x)); setNotice(pr.shortlisted ? "Removed from shortlist." : "Saved to your shortlist."); }, "recruiter")}>{pr.shortlisted ? "Shortlisted ✓" : "Shortlist"}</button>
+              {!pr.revealedName && <button className="btn small" disabled={!!busy || text(pr.revealStatus) === "pending"} onClick={() => act("askname", async () => { const d = await api("/api/recruiter/reveal-request", "", { method: "POST", body: JSON.stringify({ credentialId: pr.credentialId }) }); setProfiles(profiles.map((x) => x.credentialId === pr.credentialId ? { ...x, revealStatus: "pending" } : x)); setNotice(text(d.message)); }, "recruiter")}>{text(pr.revealStatus) === "pending" ? "Name requested — waiting" : text(pr.revealStatus) === "denied" ? "Ask again" : "Request name"}</button>}
+              <button className="btn small secondary" disabled={!!busy} onClick={() => { setCredentialId(text(pr.credentialId)); switchTab("employer"); act("verify", async () => { const q = new URLSearchParams({ credentialId: text(pr.credentialId), discloseIdentity: "true", verifierId: text(account.id) }); setVerify(await api(`/api/credential/verify?${q}`, tokens.verifier)); }, "employer"); }}>Check card</button>
+            </div></div>)}</div>)}
+        </>}
+      </section>}
 
       {tab === "employer" && <section className="panel" style={{ maxWidth: 760 }}><h2>Check a proof card</h2>
         <p className="sub">Open the share link the student sent you — the card checks itself. You see their verified work, not their name, unless they chose to reveal it.</p>

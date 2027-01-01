@@ -153,7 +153,7 @@ export default function Home() {
     try { await fn(); } catch (e) { setError({ message: e instanceof Error ? e.message : "Something went wrong.", scope }); }
     finally { setBusy(""); }
   }
-  function switchTab(id: string) { setTab(id); setError(null); setNotice("");
+  function switchTab(id: string) { setTab(id); if (id === "account") loadMe().catch(() => {}); setError(null); setNotice("");
     const params = new URLSearchParams(window.location.search); params.set("tab", id);
     window.history.replaceState(null, "", `${window.location.pathname}?${params}`); }
   function selectPersona(id: string) {
@@ -208,7 +208,7 @@ export default function Home() {
     else {
       setChallenge(null);
       const cred = obj(data.credential);
-      if (cred.id) { setCredentialId(text(cred.credentialId ?? cred.id)); setIdentityToken(text(cred.identityToken)); setDisclosureToken(""); setNotice("Your proof card is ready. Recruiters cannot see your name until you choose to share it."); }
+      if (cred.id) { setCredentialId(text(cred.credentialId ?? cred.id)); setIdentityToken(text(cred.identityToken)); setDisclosureToken(""); setNotice("Your proof card is ready. Recruiters cannot see your name until you choose to share it."); loadMe().catch(() => {}); }
       else setNotice(data.finalDecision === "human_review" ? "A person will review this. You have not been rejected." : `Result: ${text(data.finalDecision).replaceAll("_", " ")}.`);
     }
   }
@@ -236,7 +236,7 @@ export default function Home() {
     }
     setViva(null); setVivaTurns([]); setVivaAnswer("");
     const cred = obj(data.credential);
-    if (cred.id) { setCredentialId(text(cred.credentialId ?? cred.id)); setIdentityToken(text(cred.identityToken)); setDisclosureToken(""); setNotice("Your proof card is ready. Recruiters cannot see your name until you choose to share it."); }
+    if (cred.id) { setCredentialId(text(cred.credentialId ?? cred.id)); setIdentityToken(text(cred.identityToken)); setDisclosureToken(""); setNotice("Your proof card is ready. Recruiters cannot see your name until you choose to share it."); loadMe().catch(() => {}); }
     else setNotice(data.finalDecision === "human_review" ? "A person will review this. You have not been rejected." : `Result: ${text(data.finalDecision).replaceAll("_", " ")}.`);
   }
   async function loadVerify(disclose = false, explicitId = "") { setIsExample(false); const cardId = explicitId || credentialId;

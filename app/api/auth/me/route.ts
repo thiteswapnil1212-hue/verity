@@ -8,7 +8,7 @@ export async function GET(request: Request) {
     const profiles = await searchBlindProfiles(account.id, "") ?? [];
     return json({ account, shortlist: profiles.filter((p) => p.shortlisted) });
   }
-  const card = await latestCardForOwner(account.id);
+  const card = await latestCardForOwner(account.id, account.displayName);
   const audit = card ? await listAuditForCredential(card.credentialId) ?? [] : [];
   return json({ account,
     card: card ? { credentialId: card.credentialId, shareToken: card.credentialToken, skill: card.payload.skill,

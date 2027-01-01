@@ -384,7 +384,16 @@ export async function updateProfile(userId: string, p: { displayName: string; sk
   return rows?.[0] ? toAccount(rows[0]) : undefined;
 }
 export type OwnedCard = { credentialId: string; credentialToken: string | null; payload: Credential; revokedAt: string | null };
-export async function latestCardForOwner(owner: string): Promise<OwnedCard | undefined> {
+export async function latestCardForOwner(owner: string, displayName?: string): Promise<OwnedCard | undefined> {
+  // Cards issued in a guest session carry a session subject, not the
+  // account id. Claim the newest such card with the same display name
+  // so the profile never says "No proof card yet" when a card exists.
+  if (displayName) await run(
+    `UPDATE credentials SET owner=$1 WHERE id = (
+       SELECT c.id FROM credentials c WHERE c.display_name=$2 AND c.revoked_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id=c.owner)
+       ORDER BY c.issued_at DESC LIMIT 1)
+     AND NOT EXISTS (SELECT 1 FROM credentials WHERE owner=$1)`, [owner, displayName]);
   const rows = await query<{ id: string; credential_token: string | null; payload: Credential; revoked_at: string | null }>(
     "SELECT id, credential_token, payload, revoked_at FROM credentials WHERE owner = $1 ORDER BY issued_at DESC LIMIT 1", [owner]);
   const r = rows?.[0];

@@ -72,6 +72,8 @@ function canonicalPayload(payload: CredentialPayload): string {
     skill: payload.skill,
     // Only present on newer cards; omitting it keeps older signatures valid.
     ...(payload.workScore === undefined ? {} : { workScore: payload.workScore }),
+    ...(payload.parameters === undefined ? {} : { parameters: payload.parameters }),
+    ...(payload.scoreReasons === undefined ? {} : { scoreReasons: payload.scoreReasons }),
     evidencePeriod: { start: payload.evidencePeriod.start, end: payload.evidencePeriod.end },
     confidence: {
       score: payload.confidence.score,
@@ -135,6 +137,8 @@ export async function verifyCredential(
       pseudonymousSubject: credential.pseudonymousSubject,
       skill: credential.skill,
       ...(credential.workScore === undefined ? {} : { workScore: credential.workScore }),
+      ...(credential.parameters === undefined ? {} : { parameters: credential.parameters }),
+      ...(credential.scoreReasons === undefined ? {} : { scoreReasons: credential.scoreReasons }),
       evidencePeriod: credential.evidencePeriod,
       confidence: credential.confidence,
       integrityStatus: credential.integrityStatus,

@@ -81,6 +81,15 @@ export const CredentialSchema = z.object({
   }),
   // Optional so cards issued before this field existed still verify.
   workScore: z.number().min(0).max(1).nullable().optional(),
+  // Optional so older cards still verify. Evidence only, no labels,
+  // no repo names — safe for a recruiter to read.
+  parameters: z.array(z.object({
+    label: z.string().min(1).max(60),
+    score: z.number().min(0).max(1),
+    evidence: z.string().min(1).max(300),
+    reason: z.string().min(1).max(400),
+  })).max(12).optional(),
+  scoreReasons: z.array(z.string().min(1).max(500)).max(4).optional(),
   confidence: EvidenceConfidenceSchema,
   integrityStatus: IntegrityResultSchema.shape.risk,
   issuedAt: z.string().datetime(),

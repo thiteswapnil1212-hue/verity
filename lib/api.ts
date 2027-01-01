@@ -82,7 +82,7 @@ export async function seedDemoCredential(): Promise<Credential | undefined> {
   return credential;
 }
 
-export type ReviewCase = { verificationId: string; personaId: string; displayName: string; reasons: string[]; evidenceReferences: string[]; synthetic: true; seeded?: boolean };
+export type ReviewCase = { verificationId: string; personaId: string; displayName: string; reasons: string[]; evidenceReferences: string[]; synthetic: boolean; seeded?: boolean };
 
 export async function makeReviewCaseToken(reviewCase: ReviewCase): Promise<string> {
   const { signStatelessToken } = await import("./credential.ts");
@@ -99,7 +99,7 @@ export async function readReviewCaseToken(token: string): Promise<ReviewCase | u
     displayName: typeof payload.displayName === "string" ? payload.displayName : "Synthetic persona",
     reasons: Array.isArray(payload.reasons) ? payload.reasons.filter((x): x is string => typeof x === "string") : [],
     evidenceReferences: Array.isArray(payload.evidenceReferences) ? payload.evidenceReferences.filter((x): x is string => typeof x === "string") : [],
-    synthetic: true,
+    synthetic: payload.synthetic === true,
     ...(payload.seeded === true ? { seeded: true } : {}),
   };
 }

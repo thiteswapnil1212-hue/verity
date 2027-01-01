@@ -8,7 +8,7 @@ const timeline = [22,34,28,46,38,52,44,60,48,66,54,72,58,80,64,76,68,88,72,84,78
 
 const steps = [
   ["1", "Connect your GitHub work", "Enter your GitHub username and give permission. We read only public activity from the last 90 days — never your password."],
-  ["2", "Do one quick check", "One live question about your work. It shows the work is really yours."],
+  ["2", "Answer 5 questions", "Five short questions about your own project. They show the work is really yours."],
   ["3", "Get your proof card", "Share it with any recruiter. They can check it in under a minute."],
 ] as const;
 
@@ -39,7 +39,7 @@ export default function Landing() {
           <div className="lp-hero-copy">
             
             <h1>Is that résumé<br />telling the truth?</h1>
-            <p className="lp-lede">Verity checks 90 days of real GitHub work, asks one live question, and gives a proof card a recruiter can trust — without seeing the name first.</p>
+            <p className="lp-lede">Verity checks 90 days of real GitHub work, asks 5 short questions about your own project, and gives a proof card a recruiter can trust — without seeing the name first.</p>
             <div className="lp-actions">
               <a className="lp-cta big" href="/app?tab=account">Check the work</a>
             </div>
@@ -80,7 +80,7 @@ export default function Landing() {
             <h2>A résumé is only a claim.</h2>
             <p className="lp-big">Anyone can write “Python — expert”. Nobody can check it quickly. So college name and marks decide who gets noticed. Good students get missed.</p>
             <div className="lp-versus lp-cases">
-              <div className="good"><p className="lp-case-tag">Real work</p><h3>Steady practice, mistakes fixed</h3><p>Three AI agents agree the work is real. One live question confirms it is hers.</p><p className="lp-case-result">Captain: proof card issued ✓</p></div>
+              <div className="good"><p className="lp-case-tag">Real work</p><h3>Steady practice, mistakes fixed</h3><p>Three AI agents agree the work is real. Five questions about her own project confirm it is hers.</p><p className="lp-case-result">Captain: proof card issued ✓</p></div>
               <div className="flagged"><p className="lp-case-tag warn">Machine-looking work</p><h3>Same pattern, every single day</h3><p>Agent 2 · Integrity flags it. The student is not rejected — a person reviews the case.</p><p className="lp-case-result warn">Captain: human review, not rejection</p></div>
             </div>
           </div>

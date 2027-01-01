@@ -5,7 +5,7 @@ import QRCode from "qrcode";
 export async function GET(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const card = url.searchParams.get("card") ?? "";
-  if (!card || card.length > 6000 || /[\s<>"]/.test(card)) return new Response("Bad card", { status: 400 });
+  if (!card || card.length > 200 || /[\s<>"]/.test(card)) return new Response("Bad card", { status: 400 });
   const target = `${url.origin}/app?tab=employer&card=${encodeURIComponent(card)}`;
   const svg = await QRCode.toString(target, { type: "svg", margin: 1, width: 180, errorCorrectionLevel: "M" });
   return new Response(svg, { headers: { "content-type": "image/svg+xml", "cache-control": "private, max-age=3600" } });

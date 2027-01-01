@@ -25,22 +25,23 @@ export function calculateWorkParameters(records: readonly ActivityRecord[], deta
   const firstHalf = records.slice(0, 45).filter((r) => r.tasks > 0).length;
   const secondHalf = records.slice(45).filter((r) => r.tasks > 0).length;
 
-  const consistency = clamp(activeDays / 30) * 0.7 + clamp(detail.activeWeeks / 10) * 0.3;
+  const consistency = clamp((clamp(activeDays / 30) * 0.7 + clamp(detail.activeWeeks / 10) * 0.3) * (detail.longestGapDays > 45 ? 0.7 : detail.longestGapDays > 30 ? 0.85 : 1));
   const commitClarity = detail.commitCount === 0 ? 0.3
     : clamp(1 - detail.genericMessageRatio) * 0.7 + clamp(detail.avgMessageWords / 6) * 0.3;
   const correction = detail.commitCount === 0 ? 0.3
     : clamp(0.35 + detail.fixCommitRatio * 2.2);
   const collaboration = clamp(
-    Math.min(detail.prOpened, 5) / 5 * 0.4
-    + Math.min(detail.reviews, 5) / 5 * 0.3
-    + Math.min(detail.issuesOpened, 5) / 5 * 0.3,
+    Math.min(detail.prOpened, 5) / 5 * 0.3
+    + Math.min(detail.prMerged, 5) / 5 * 0.3
+    + Math.min(detail.reviews, 5) / 5 * 0.2
+    + Math.min(detail.issuesOpened, 5) / 5 * 0.2,
   );
   const maturity = detail.checkedRepos === 0 ? 0.3
     : (detail.readmeRepos / detail.checkedRepos) * 0.55 + (detail.testRepos / detail.checkedRepos) * 0.45;
   const recency = clamp(Math.exp(-ageDays / 30));
   const breadth = clamp(detail.ownRepoCount / 6) * 0.6 + clamp(detail.languageCount / 4) * 0.4;
   const changeSize = clamp(1 - detail.burstRatio) * 0.6 + clamp(activeDays / 15) * 0.4;
-  const fixSpeed = detail.fixCommitRatio > 0 ? clamp(0.5 + detail.fixCommitRatio * 1.5) : 0.35;
+  const fixSpeed = correction; // same fix evidence as error_correction — never contradict it
   const outside = detail.externalPrs < 0 ? 0.3 : clamp(detail.externalPrs / 3);
   const timePattern = clamp(detail.distinctHours / 10);
   const growth = secondHalf >= firstHalf ? clamp(0.55 + (secondHalf - firstHalf) / 20) : clamp(0.55 - (firstHalf - secondHalf) / 15);
@@ -89,7 +90,7 @@ export function calculateWorkParameters(records: readonly ActivityRecord[], deta
 /** Plain reasons for the headline scores — why work/trust is not higher. */
 export function scoreReasons(parameters: readonly WorkParameter[], activeDays: number, confidence: number): string[] {
   const reasons: string[] = [];
-  if (activeDays < 10) reasons.push(`Trust is ${pct(confidence)} because only ${activeDays} active days were visible in 90 — the work can be genuine, the record is just thin. Private work is not counted.`);
+  if (activeDays < 10) reasons.push(`Confidence is ${pct(confidence)} because only ${activeDays} active days were visible in 90 — the work can be genuine, the record is just thin. Private work is not counted.`);
   const weakest = [...parameters].sort((a, b) => a.score - b.score).slice(0, 2).filter((p) => p.score < 0.65);
   for (const p of weakest) reasons.push(`${p.label} is ${pct(p.score)}: ${p.reason}`);
   if (reasons.length === 0) reasons.push("No weak area stood out — the visible record is steady, recent and explained.");

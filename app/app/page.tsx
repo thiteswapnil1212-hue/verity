@@ -20,8 +20,8 @@ const reasonText = (code: string) => ({
   insufficient_evidence: "Not enough evidence yet",
 } as Record<string, string>)[code] ?? code.replaceAll("_", " ");
 const trustText = (v: unknown) => ({ low: "No concerns", moderate: "Needs a closer look", high: "Concerns found" } as Record<string,string>)[text(v)] ?? "No concerns";
-const statusText = (v: unknown) => ({ issue: "Your card is ready", issue_with_limitations: "Your card is ready, with a note", challenge_required: "One quick check remains", human_review: "A person will review this", insufficient_evidence: "Not enough work to check yet" } as Record<string,string>)[text(v)] ?? "In progress";
-const areaText = (v: unknown) => ({ consistency: "Steady effort", depth_of_work: "Depth of work", error_and_correction: "Mistakes corrected", ownership: "Ownership", live_challenge: "Quick check", recency: "Recent work" } as Record<string,string>)[text(v)] ?? text(v).replaceAll("_", " ");
+const statusText = (v: unknown) => ({ issue: "Your card is ready", issue_with_limitations: "Your card is ready, with a note", challenge_required: "5 questions about your work remain", human_review: "A person will review this", insufficient_evidence: "Not enough work to check yet" } as Record<string,string>)[text(v)] ?? "In progress";
+const areaText = (v: unknown) => ({ consistency: "Steady effort", depth_of_work: "Depth of work", error_and_correction: "Mistakes corrected", ownership: "Ownership", live_challenge: "Live answers", recency: "Recent work" } as Record<string,string>)[text(v)] ?? text(v).replaceAll("_", " ");
 const agentName = (actor: unknown) => ({ evidence: "Agent 1 · Evidence", integrity: "Agent 2 · Integrity", assessment: "Agent 3 · Assessment", captain: "Captain", human_reviewer: "Human reviewer" } as Record<string,string>)[text(actor)] ?? "Check";
 // Who actually answered this agent: a real AI model, or the built-in
 // rules when every model was busy. Always say which — never pretend.
@@ -38,7 +38,7 @@ const traceText = (t: Json) => {
   const event = text(t.event);
   const source = agentSource(t);
   if (event === "llm_unavailable") return { title: actor, body: source };
-  const label = ({ evidence_recommendation: "Your work record is complete enough to check.", integrity_recommendation: "Trust signals checked.", assessment_recommendation: "Quick check reviewed.", challenge_evaluated: "Quick check scored.", review_decision: "Reviewer decision recorded." } as Record<string,string>)[event] ?? event.replaceAll("_", " ");
+  const label = ({ evidence_recommendation: "Your work record is complete enough to check.", integrity_recommendation: "Trust signals checked.", assessment_recommendation: "Live answers reviewed.", challenge_evaluated: "Live answers scored.", review_decision: "Reviewer decision recorded." } as Record<string,string>)[event] ?? event.replaceAll("_", " ");
   const said = recommendationText(obj(t.details).recommendation);
   return { title: actor, body: [label, said, source].filter(Boolean).join(" ") };
 };
@@ -113,7 +113,7 @@ export default function Home() {
       if (saved && obj(saved.viva).token && obj(saved.run).verificationId) { setRun(obj(saved.run)); setViva(obj(saved.viva)); setVivaTurns(arr(saved.turns)); setTab("student"); setNotice("Welcome back — your questions are right where you left them."); } } catch { /* fresh start */ }
   }, []);
   async function loadMe() { try { const d = await api("/api/auth/me", ""); setMe(d); setAccount(obj(d.account).id ? obj(d.account) : null);
-    if (obj(d.account).role === "student") { setStudentName(text(obj(d.account).displayName)); setGithubUsername(text(obj(d.account).githubUsername)); } } finally { setAuthLoading(false); } }
+    if (obj(d.account).role === "student") { setStudentName(typeof obj(d.account).displayName === "string" ? text(obj(d.account).displayName) : ""); setGithubUsername(typeof obj(d.account).githubUsername === "string" ? text(obj(d.account).githubUsername) : ""); } } finally { setAuthLoading(false); } }
   useEffect(() => { loadMe().catch(() => {}); }, []);
   useEffect(() => { api("/api/status", "").then(setStatus).catch(() => setStatus(null)); }, []);
   useEffect(() => { api("/api/session", "").then((d) => setTokens((t) => ({ ...t, student: text(d.student), verifier: text(d.verifier) }))).catch(() => setError({ message: "We could not start your session. Please refresh the page.", scope: "global" })); }, []);
@@ -186,7 +186,7 @@ export default function Home() {
     const data = await api("/api/verification/start", tokens.student, { method: "POST", body: JSON.stringify({ personaId: persona || "sample-a", consent, displayName: studentName.trim(), githubUsername: githubUsername.trim() }) });
     setScoreNote(""); setRun(data); rememberReviewCase(data); setChallenge(obj(data.challenge).token ? obj(data.challenge) : null); setExplanation("");
     setViva(obj(data.viva).token ? { ...obj(data.viva), step: 1 } : null); setVivaTurns([]); setVivaAnswer("");
-    setNotice(data.outcome === "challenge_required" ? (obj(data.viva).token ? "Your work looks consistent. Now 5 short questions about your own project." : "Your work looks consistent. One quick check remains.") : data.outcome === "human_review" ? "A person will review this. You have not been rejected." : `Result: ${text(data.outcome).replaceAll("_", " ")}.`);
+    setNotice(data.outcome === "challenge_required" ? (obj(data.viva).token ? "Your work looks consistent. Now 5 short questions about your own project." : "Your work looks consistent. One live question remains.") : data.outcome === "human_review" ? "A person will review this. You have not been rejected." : `Result: ${text(data.outcome).replaceAll("_", " ")}.`);
   }
   async function submitChallenge() {
     if (!run || !challenge) return;
@@ -199,7 +199,7 @@ export default function Home() {
     const data = await api("/api/challenge/submit", tokens.student, { method: "POST", body: JSON.stringify({ token: challenge.token, verificationId: run.verificationId, submission }) });
     const afterScore = obj(obj(data.metrics).skillEvidence).aggregateScore;
     if (typeof beforeScore === "number" && typeof afterScore === "number" && Math.round(beforeScore * 100) !== Math.round(afterScore * 100)) {
-      setScoreNote(`Your work score moved from ${pct(beforeScore)} to ${pct(afterScore)} because the quick check is now included.`);
+      setScoreNote(`Your work score moved from ${pct(beforeScore)} to ${pct(afterScore)} because your live answers are now included with the work record.`);
     }
     rememberReviewCase(data);
     setRun({ ...run, outcome: data.finalDecision, trace: data.trace, credential: data.credential, metrics: obj(data.metrics).skillEvidence ? data.metrics : run.metrics });
@@ -207,13 +207,14 @@ export default function Home() {
     else {
       setChallenge(null);
       const cred = obj(data.credential);
-      if (cred.id) { setCredentialId(text(cred.id)); setIdentityToken(text(cred.identityToken)); setDisclosureToken(""); setNotice("Your proof card is ready. Employers cannot see your name until you choose to share it."); }
+      if (cred.id) { setCredentialId(text(cred.credentialId ?? cred.id)); setIdentityToken(text(cred.identityToken)); setDisclosureToken(""); setNotice("Your proof card is ready. Employers cannot see your name until you choose to share it."); }
       else setNotice(data.finalDecision === "human_review" ? "A person will review this. You have not been rejected." : `Result: ${text(data.finalDecision).replaceAll("_", " ")}.`);
     }
   }
   async function submitViva() {
     if (!run || !viva) return;
     if (vivaAnswer.trim().length < 10) throw new Error("Answer in a line or two, in your own words.");
+    const beforeScore = obj(obj(run.metrics).skillEvidence).aggregateScore;
     const turns = [...vivaTurns, { question: text(viva.question), answer: vivaAnswer.trim() }];
     const data = await api("/api/viva/answer", tokens.student, { method: "POST", body: JSON.stringify({ token: viva.token, verificationId: run.verificationId, turns }) });
     rememberReviewCase(data);
@@ -221,6 +222,10 @@ export default function Home() {
       setVivaTurns(turns); setVivaAnswer("");
       setViva({ ...viva, question: text(obj(data.viva).question), step: Number(obj(data.viva).step) || turns.length + 1 });
       return;
+    }
+    const afterScore = obj(obj(data.metrics).skillEvidence).aggregateScore;
+    if (typeof beforeScore === "number" && typeof afterScore === "number" && Math.round(beforeScore * 100) !== Math.round(afterScore * 100)) {
+      setScoreNote(`Your work score moved from ${pct(beforeScore)} to ${pct(afterScore)} because your 5 live answers are now included with the work record. The card below carries the final score and the reasons for it.`);
     }
     setRun({ ...run, outcome: data.finalDecision, trace: data.trace, credential: data.credential, metrics: obj(data.metrics).skillEvidence ? data.metrics : run.metrics });
     if (obj(data.viva).token) {
@@ -230,14 +235,14 @@ export default function Home() {
     }
     setViva(null); setVivaTurns([]); setVivaAnswer("");
     const cred = obj(data.credential);
-    if (cred.id) { setCredentialId(text(cred.id)); setIdentityToken(text(cred.identityToken)); setDisclosureToken(""); setNotice("Your proof card is ready. Employers cannot see your name until you choose to share it."); }
+    if (cred.id) { setCredentialId(text(cred.credentialId ?? cred.id)); setIdentityToken(text(cred.identityToken)); setDisclosureToken(""); setNotice("Your proof card is ready. Employers cannot see your name until you choose to share it."); }
     else setNotice(data.finalDecision === "human_review" ? "A person will review this. You have not been rejected." : `Result: ${text(data.finalDecision).replaceAll("_", " ")}.`);
   }
-  async function loadVerify(disclose = false) { setIsExample(false);
+  async function loadVerify(disclose = false, explicitId = "") { setIsExample(false); const cardId = explicitId || credentialId;
     if (!tokens.verifier) throw new Error("Your session is still starting. Try again in a moment.");
     setVerify(null);
-    if (!credentialId.trim()) throw new Error("Open the share link the student sent you first.");
-    const q = new URLSearchParams({ credentialId: credentialId.trim(), discloseIdentity: disclose ? "true" : "false", verifierId: "employer-demo", ...(disclose && disclosureToken ? { disclosureToken } : {}) });
+    if (!cardId.trim()) throw new Error("Open the share link the student sent you first.");
+    const q = new URLSearchParams({ credentialId: cardId.trim(), discloseIdentity: disclose ? "true" : "false", verifierId: "employer-demo", ...(disclose && disclosureToken ? { disclosureToken } : {}) });
     setVerify(await api(`/api/credential/verify?${q}`, tokens.verifier));
   }
   async function grant() {
@@ -355,11 +360,11 @@ export default function Home() {
                 <li><b>Meanwhile:</b> more public work over the coming days makes the next check stronger. You have not been rejected.</li></ol></div>}
               <div className="kpis">
                 <div className="kpi"><small>Work</small><strong>{pct(skill.aggregateScore)}</strong><span>Based on your activity</span></div>
-                <div className="kpi blue"><small>Trust</small><strong>{pct(confidence.score)}</strong><span>{run.outcome === "human_review" ? "How complete the records are" : `${text(confidence.band)} confidence`}</span></div>
+                <div className="kpi blue"><small>Confidence</small><strong>{pct(confidence.score)}</strong><span>{run.outcome === "human_review" ? "How complete the records are" : `${text(confidence.band)} confidence`}</span></div>
                 <div className={`kpi kpi-trust ${text(integrity.risk) === "low" ? "" : text(integrity.risk) === "high" ? "red" : "amber"}`}><small>Concern</small><strong>{trustText(integrity.risk)}</strong><span>{Array.isArray(integrity.reasonCodes) && integrity.reasonCodes.length ? (integrity.reasonCodes as string[]).map(reasonText).join(" · ") : "No concerns found"}</span></div>
               </div>
               {Array.isArray(run.scoreReasons) && (run.scoreReasons as string[]).length > 0 && <div className="next-steps"><h3>Why these scores</h3><ul className="proves">{(run.scoreReasons as string[]).map((r) => <li key={r}>{r}</li>)}</ul></div>}
-              <p className="hint score-note">{scoreNote || "Work is how strong the activity looks. Trust is how complete the record is. They are separate — a thin record can still be genuine, it just earns lower trust."}</p>
+              <p className="hint score-note">{scoreNote || "Work is how strong the activity looks. Confidence is how complete the record is; the trust check beside it says whether anything looked fake. A thin record can still be genuine, it just earns lower confidence."}</p>
               <details className="access"><summary>See the detail — activity and scores</summary>
               {arr(run.parameters).length > 0 && <><h3>12 work parameters — evidence and reasons</h3>
               <table><thead><tr><th>Parameter</th><th>Score</th><th>Evidence</th></tr></thead>
@@ -381,7 +386,7 @@ export default function Home() {
                   <td>{p.contributesToSkillEvidence ? <span className="badge">Your work score</span> : <span className="badge grey">Confidence only</span>}</td></tr>; })}</tbody></table>
               </details>
             </section>
-            {challenge && <section className="panel" aria-labelledby="ch-h" ref={challengeRef}><div className="row between"><h2 id="ch-h">One quick check</h2>
+            {challenge && <section className="panel" aria-labelledby="ch-h" ref={challengeRef}><div className="row between"><h2 id="ch-h">One live question</h2>
               {timerReady
                 ? <span className={`timer ${seconds <= 30 ? "urgent" : ""}`} aria-live="polite"><span className="dot" />{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span>
                 : <button type="button" className="btn small secondary" onClick={() => setTimerReady(true)}>I am ready — start timer</button>}</div>
@@ -413,7 +418,7 @@ export default function Home() {
                 <dt>Work period</dt><dd>{fmtDate(obj(obj(run.credential).evidencePeriod).start)} to {fmtDate(obj(obj(run.credential).evidencePeriod).end)}</dd>
                 <dt>Confidence</dt><dd>{pct(obj(obj(run.credential).confidence).score)}</dd>
                 <dt>Trust check</dt><dd>{trustText(obj(run.credential).integrityStatus)}</dd>
-                <dt>Trust reasons</dt><dd>{Array.isArray(obj(run.credential).scoreReasons) && (obj(run.credential).scoreReasons as string[]).length ? (obj(run.credential).scoreReasons as string[]).join(" ") : "Work, confidence and trust are shown separately above."}</dd>
+                <dt>Why this score</dt><dd>{Array.isArray(obj(run.credential).scoreReasons) && (obj(run.credential).scoreReasons as string[]).length ? (obj(run.credential).scoreReasons as string[]).join(" ") : "Work, confidence and trust are shown separately above."}</dd>
                 <dt>Issued</dt><dd>{fmtDate(obj(run.credential).issuedAt)} · valid until {fmtDate(obj(run.credential).expiresAt)}</dd>
                 <dt>Issued by</dt><dd>{text(obj(run.credential).issuer)}</dd>
                 <dt>Your name</dt><dd>{text(obj(run.persona).displayName)} — <b>Name hidden</b> from recruiters. No college, no GitHub username, no repo names are shared.</dd>
@@ -426,9 +431,9 @@ export default function Home() {
                 <h4>Agent opinions</h4><ul className="proves">{checkers.map((c) => <li key={c.name}><b>{c.name}:</b> {c.body}</li>)}</ul>
                 <h4>Source and how much was seen</h4><p>{run.source === "github" ? "Real public GitHub work (username and repo names never shared)" : "Labelled sample work record"} · {activeDays} active days seen in a {evidence.length}-day window · {evidence.reduce((n, e) => n + (Number(e.tasks) || 0), 0)} tasks counted. Work outside this source was not seen and is not claimed.</p>
                 <p className="hint">Recruiters see this same detail. No repo names, no username, no name, no photo, no date of birth, no address, no phone.</p></details>}
-              <div className="card-qr"><img src={`/api/credential/qr?card=${encodeURIComponent(text(obj(run.credential).id))}`} alt="QR code that opens this proof card with your name hidden" width={120} height={120} /><p className="hint">Scan to check this card. The QR opens the same name-hidden share link — it carries no name, photo or contact details.</p></div>
-              <label htmlFor="share-link">Your share link</label><input id="share-link" readOnly value={typeof window !== "undefined" ? `${window.location.origin}/app?tab=employer&card=${encodeURIComponent(text(obj(run.credential).id))}` : ""} onFocus={(e) => e.target.select()} /><p className="hint">Send this link to a recruiter. It opens your card with your name hidden.</p><div className="row"><button className="btn" onClick={() => act("copy", async () => { const link = `${window.location.origin}/app?tab=employer&card=${encodeURIComponent(text(obj(run.credential).id))}`; if (navigator.share) { await navigator.share({ title: "My Verity proof card", text: "Check my verified work — my name stays hidden until I reveal it.", url: link }); setNotice("Share link ready. The employer just opens it — no code to type."); } else { await navigator.clipboard.writeText(link); setNotice("Share link copied. Send it to an employer — they just open it, no code to type."); } })}>Share link</button>
-                <button className="btn secondary" onClick={() => { switchTab("employer"); act("verify", () => loadVerify(false), "employer"); }}>See employer view</button>
+              <div className="card-qr"><img src={`/api/credential/qr?card=${encodeURIComponent(text(obj(run.credential).credentialId ?? obj(run.credential).id))}`} alt="QR code that opens this proof card with your name hidden" width={120} height={120} /><p className="hint">Scan to check this card. The QR opens the same name-hidden share link — it carries no name, photo or contact details.</p></div>
+              <label htmlFor="share-link">Your share link</label><input id="share-link" readOnly value={typeof window !== "undefined" ? `${window.location.origin}/app?tab=employer&card=${encodeURIComponent(text(obj(run.credential).credentialId ?? obj(run.credential).id))}` : ""} onFocus={(e) => e.target.select()} /><p className="hint">Send this link to a recruiter. It opens your card with your name hidden.</p><div className="row"><button className="btn" onClick={() => act("copy", async () => { const link = `${window.location.origin}/app?tab=employer&card=${encodeURIComponent(text(obj(run.credential).credentialId ?? obj(run.credential).id))}`; if (navigator.share) { await navigator.share({ title: "My Verity proof card", text: "Check my verified work — my name stays hidden until I reveal it.", url: link }); setNotice("Share link ready. The employer just opens it — no code to type."); } else { await navigator.clipboard.writeText(link); setNotice("Share link copied. Send it to an employer — they just open it, no code to type."); } })}>Share link</button>
+                <button className="btn secondary" onClick={() => { const id = text(obj(run.credential).credentialId ?? obj(run.credential).id); setCredentialId(id); switchTab("employer"); act("verify", () => loadVerify(false, id), "employer"); }}>See employer view</button>
                 <button className="btn secondary" disabled={!!busy} onClick={() => setConfirm({ title: "Reveal your name?", body: "This one employer can see your name for 24 hours. Everyone else still sees only your work.", action: "Reveal my name", run: () => act("grant", grant) })}>Reveal my name</button>
                 <button className="btn secondary" disabled={!!busy} onClick={() => setConfirm({ title: "Stop sharing your name?", body: "Every name reveal ends now. Recruiters will again see only your work, with your name hidden.", action: "Stop sharing", run: () => act("stop", async () => { await api("/api/disclosure/revoke", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, ...(identityToken ? { identityToken } : {}) }) }); setDisclosureToken(""); setNotice("Name sharing stopped. Recruiters now see only your work — name hidden."); }) })}>Stop sharing</button>
                 <button className="btn secondary" disabled={!!busy} onClick={() => act("views", async () => { const d = await api("/api/credential/audit", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, ...(identityToken ? { identityToken } : {}) }) }); setCardViews(arr(d.events)); })}>Who saw my card</button>
@@ -488,11 +493,11 @@ export default function Home() {
             {obj(me?.card).credentialId ? <div className="next-steps"><h3>My proof card</h3>
               <dl className="dl"><dt>Skill</dt><dd>{text(obj(me?.card).skill)}</dd>
               <dt>Work</dt><dd>{pct(obj(me?.card).workScore)}</dd>
-              <dt>Trust</dt><dd>{pct(obj(me?.card).confidence)} confidence · {trustText(obj(me?.card).integrityStatus)}</dd>
+              <dt>Confidence</dt><dd>{pct(obj(me?.card).confidence)} · {trustText(obj(me?.card).integrityStatus)}</dd>
               <dt>Valid until</dt><dd>{fmtDate(obj(me?.card).expiresAt)}{obj(me?.card).revoked ? " · Revoked" : ""}</dd>
               <dt>Name</dt><dd><b>Name hidden</b> in search. Recruiters must ask, you decide.</dd></dl>
-              {obj(me?.card).shareToken ? <button className="btn secondary" onClick={() => act("copy2", async () => { await navigator.clipboard.writeText(`${window.location.origin}/app?tab=employer&card=${encodeURIComponent(text(obj(me?.card).shareToken))}`); setNotice("Share link copied."); })}>Copy share link</button> : null}
-            </div> : <div className="empty"><b>No proof card yet</b>Connect your GitHub work and answer one live question. Your card will stay here.</div>}
+              {obj(me?.card).credentialId ? <button className="btn secondary" onClick={() => act("copy2", async () => { await navigator.clipboard.writeText(`${window.location.origin}/app?tab=employer&card=${encodeURIComponent(text(obj(me?.card).credentialId))}`); setNotice("Share link copied."); })}>Copy share link</button> : null}
+            </div> : <div className="empty"><b>No proof card yet</b>Connect your GitHub work and answer 5 short questions about your project. Your card will stay here.</div>}
             <h3>Name requests</h3>
             {arr(me?.revealRequests).length === 0 ? <p className="hint">No recruiter has asked for your name yet.</p> :
               <ul className="proves">{arr(me?.revealRequests).map((r) => <li key={text(r.id)}>{text(r.company)} asked to see your name — {text(r.status)}.
@@ -529,7 +534,7 @@ export default function Home() {
         {profiles !== null && (profiles.length === 0 ? <div className="empty" style={{ marginTop: 16 }}><b>No verified students yet for this skill</b>Try another skill, or check back as students get verified.</div> :
           <div style={{ marginTop: 16 }}>{profiles.map((pr) => <div key={text(pr.credentialId)} className="next-steps">
             <h3>{text(pr.skill)} {pr.revealedName ? `· ${text(pr.revealedName)}` : "· Name hidden"}</h3>
-            <dl className="dl"><dt>Work</dt><dd>{pct(pr.workScore)}</dd><dt>Trust</dt><dd>{pct(pr.confidence)} confidence · {trustText(pr.integrityStatus)}</dd>
+            <dl className="dl"><dt>Work</dt><dd>{pct(pr.workScore)}</dd><dt>Confidence</dt><dd>{pct(pr.confidence)} · {trustText(pr.integrityStatus)}</dd>
             <dt>Work period</dt><dd>{fmtDate(obj(pr.evidencePeriod).start)} to {fmtDate(obj(pr.evidencePeriod).end)}</dd>
             <dt>Card valid until</dt><dd>{fmtDate(pr.expiresAt)}</dd></dl>
             <div className="row">
@@ -571,7 +576,7 @@ export default function Home() {
           <details className="access"><summary>12 work parameters — evidence and reasons</summary>
           <table><thead><tr><th>Parameter</th><th>Score</th><th>Evidence</th></tr></thead>
           <tbody>{arr(obj(verify.credential).parameters).map((p) => <tr key={text(p.label)}><td>{text(p.label)}</td><td>{pct(p.score)}</td><td>{text(p.evidence)}<br /><span className="hint">{text(p.reason)}</span></td></tr>)}</tbody></table></details></>}
-          {!!verify.valid && credentialId && <div className="card-qr"><img src={`/api/credential/qr?card=${encodeURIComponent(credentialId)}`} alt="QR code that opens this proof card" width={110} height={110} /><p className="hint">This QR re-opens this same card check. It carries no name, photo or contact details.</p></div>}
+          {!!verify.valid && credentialId && credentialId.length <= 200 && <div className="card-qr"><img src={`/api/credential/qr?card=${encodeURIComponent(credentialId)}`} alt="QR code that opens this proof card" width={110} height={110} /><p className="hint">This QR re-opens this same card check. It carries no name, photo or contact details.</p></div>}
           <h3>Summary</h3><p>{text(obj(obj(verify.summaries).en).summary)}</p><h3>सारांश (Hindi)</h3><p lang="hi">{text(obj(obj(verify.summaries).hi).summary)}</p>
           <h3>What this shows</h3><ul className="proves">{(Array.isArray(obj(obj(verify.summaries).en).proves) ? obj(obj(verify.summaries).en).proves as string[] : []).map((x) => <li key={x}>{x}</li>)}</ul>
           <h3>What this does not show</h3><ul className="proves">{(Array.isArray(obj(obj(verify.summaries).en).doesNotProve) ? obj(obj(verify.summaries).en).doesNotProve as string[] : []).map((x) => <li key={x}>{x}</li>)}</ul>

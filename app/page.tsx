@@ -37,7 +37,7 @@ export default function Landing() {
       <main>
         <section className="lp-hero">
           <div className="lp-hero-copy">
-            <p className="lp-eyebrow"><span />Proof over Profiles</p>
+            
             <h1>Is that résumé<br />telling the truth?</h1>
             <p className="lp-lede">Verity checks 30 days of real work, asks one live question, and gives a proof card a recruiter can trust — without seeing the name first.</p>
             <div className="lp-actions">
@@ -54,7 +54,7 @@ export default function Landing() {
             <figcaption className="lp-window-bar"><i /><i /><i /><span>verity — proof card</span><em>example · name hidden</em></figcaption>
             <div className="lp-window-body">
               <div className="lp-window-head">
-                <div><small>PYTHON PROGRAMMING</small><strong>30 days of work</strong></div>
+                <div><small>Python programming</small><strong>30 days of work</strong></div>
                 <span className="lp-verdict">Proof card issued</span>
               </div>
               <div className="lp-timeline" aria-hidden="true">
@@ -62,9 +62,9 @@ export default function Landing() {
               </div>
               <div className="lp-axis"><span>Day 1</span><span>Practice, tasks, mistakes fixed</span><span>Day 30</span></div>
               <div className="lp-scores">
-                <div><small>YOUR WORK</small><strong>83%</strong><span>How well you did</span></div>
-                <div><small>CONFIDENCE</small><strong>88%</strong><span>How much we checked</span></div>
-                <div><small>TRUST CHECK</small><strong>No concerns</strong><span>Nothing looks fake</span></div>
+                <div><small>Your work</small><strong>83%</strong><span>How well you did</span></div>
+                <div><small>Confidence</small><strong>88%</strong><span>How much we checked</span></div>
+                <div><small>Trust check</small><strong>No concerns</strong><span>Nothing looks fake</span></div>
               </div>
               <div className="lp-window-foot">
                 <span><b>Name hidden</b> — work first</span>
@@ -76,7 +76,7 @@ export default function Landing() {
 
         <section className="lp-compare" aria-label="The problem">
           <div className="lp-wrap lp-story">
-            <p className="lp-eyebrow dark"><span />The problem</p>
+            
             <h2>A résumé is only a claim.</h2>
             <p className="lp-big">Anyone can write “Python — expert”. Nobody can check it quickly. So college name and marks decide who gets noticed. Good students get missed.</p>
             <div className="lp-versus lp-cases">
@@ -88,7 +88,7 @@ export default function Landing() {
 
         <section id="how" className="lp-section">
           <div className="lp-wrap lp-story">
-            <p className="lp-eyebrow dark"><span />For students</p>
+            
             <h2>Three simple steps.</h2>
             <ol className="lp-steps3">
               {steps.map(([n, title, body]) => (
@@ -102,7 +102,7 @@ export default function Landing() {
 
         <section id="employer" className="lp-checks">
           <div className="lp-wrap lp-story">
-            <p className="lp-eyebrow"><span />For recruiters</p>
+            
             <h2>See the work first. The name later.</h2>
             <p className="lp-big light">You see the skill. You see how much work was checked. You see if anything looks fake. The summary is in English and Hindi. Checking a card takes under a minute.</p>
             <div className="lp-sees">
@@ -116,7 +116,7 @@ export default function Landing() {
 
         <section id="privacy" className="lp-audience">
           <div className="lp-wrap lp-story">
-            <p className="lp-eyebrow dark"><span />Privacy</p>
+            
             <h2>You control what is shared.</h2>
             <div className="lp-privacy">
               <div><h3>Your permission first</h3><p>We check only the work you choose to share.</p></div>
@@ -130,7 +130,7 @@ export default function Landing() {
         <section id="faq" className="lp-faq2">
           <div className="lp-wrap lp-faq-grid">
             <div>
-              <p className="lp-eyebrow dark"><span />FAQ</p>
+              
               <h2>Simple answers.</h2>
               <p className="lp-faq-side">Connect your GitHub work and get your proof card.</p>
               <a className="lp-link" href="/app?tab=account">Start verification →</a>

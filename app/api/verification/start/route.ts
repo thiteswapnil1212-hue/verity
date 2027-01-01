@@ -9,6 +9,8 @@ import { CHALLENGE_ID, visibleChallenge } from "../../../../lib/challenge.ts";
 import { fetchGitHubEvidence } from "../../../../lib/github.ts";
 import { recordAudit, recordConsent, recordReviewCase, recordVerification } from "../../../../lib/db.ts";
 import type { VerificationInput } from "../../../../lib/graph.ts";
+import { accountFromRequest } from "../../../../lib/auth.ts";
+import { updateProfile } from "../../../../lib/db.ts";
 // Evidence + integrity agents with provider fallback need more than the
 // default function budget; LLM calls themselves are timeout-bounded.
 export const maxDuration = 60;
@@ -17,7 +19,8 @@ let runner: Runner = runVerification;
 export function setVerificationRunnerForTest(testRunner: Runner): void { runner = testRunner; }
 const Body = z.object({ personaId: z.string().min(1), consent: z.literal(true), displayName: z.string().trim().max(60).optional(), githubUsername: z.string().trim().max(39).regex(/^[A-Za-z0-9-]*$/).optional() });
 export async function POST(request: Request): Promise<Response> {
-  const subject = auth(request, "student"); if (!subject) return errorResponse(401, "unauthorized", "Student authorization required.");
+  const account = await accountFromRequest(request);
+  const subject = account?.role === "student" ? account.id : auth(request, "student"); if (!subject) return errorResponse(401, "unauthorized", "Student authorization required.");
   if (!(await rateLimit(request, "verification-start", 20))) return tooMany();
   const parsed = await readJson(request, Body); if ("response" in parsed) return parsed.response;
   const persona = SYNTHETIC_PERSONAS.find((entry) => entry.id === parsed.value.personaId); if (!persona) return errorResponse(404, "not_found", "Synthetic persona not found.");
@@ -26,16 +29,19 @@ export async function POST(request: Request): Promise<Response> {
   const githubUsername = parsed.value.githubUsername?.trim();
   let github: Awaited<ReturnType<typeof fetchGitHubEvidence>> | undefined;
   if (githubUsername) {
+    if (!account || account.role !== "student" || !account.githubVerified || account.githubUsername.toLowerCase() !== githubUsername.toLowerCase())
+      return errorResponse(422, "github_not_verified", "Prove this GitHub is yours first: sign in, put your Verity code in your GitHub bio or profile README, and tap Verify ownership. Unverified work cannot get a verified card.");
     try { github = await fetchGitHubEvidence(githubUsername); }
     catch (error) { return errorResponse(422, "github_unavailable", error instanceof Error ? error.message : "GitHub did not answer."); }
-    if (github.activeDays === 0) return errorResponse(422, "github_no_activity", "No public GitHub work found in the last 30 days. Make some work public, or use a sample case below.");
+    if (github.activeDays === 0) return errorResponse(422, "github_no_activity", "No public GitHub work found in the last 90 days. Make some work public, or use a sample case below.");
   }
   const sourceRecords = github ? github.records : persona.records;
   const skill = github ? github.skill : persona.skill;
   const personaId = github ? "github" : persona.id;
   // Student may put their own name on the card; blank falls back to
   // "Your name". The work record stays sample data either way.
-  const displayName = parsed.value.displayName?.replace(/[<>"']/g, "").trim() || "Your name";
+  const displayName = parsed.value.displayName?.replace(/[<>"']/g, "").trim() || account?.displayName || "Your name";
+  if (account?.role === "student") await updateProfile(account.id, { displayName, skill: github?.skill ?? account.skill, githubUsername: githubUsername ?? account.githubUsername, company: account.company });
   await recordConsent(subject, displayName);
   const id = crypto.randomUUID();
   const records = sourceRecords.map((r, i) => ({ ...r, id: `${personaId}-${i}`, witnessStatus: r.witnessRecord.status, edited: r.edited, revisionCount: r.revisionCount }));

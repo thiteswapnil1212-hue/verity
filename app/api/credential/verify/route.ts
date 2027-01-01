@@ -2,9 +2,11 @@ import { CredentialQuerySchema, apiState, auth, errorResponse, json, rateLimit, 
 import { seedDemoCredential } from "../../../../lib/api.ts";
 import { credentialSummary, decodeCredentialToken, peekCredentialToken, verifyCredential, discloseIdentity, verifyStatelessToken } from "../../../../lib/credential.ts";
 import { credentialRevoked, findCredential, findGrantDisplayName, grantRevoked, recordAudit } from "../../../../lib/db.ts";
+import { accountFromRequest } from "../../../../lib/auth.ts";
 export async function GET(request: Request): Promise<Response> {
   const verifyStarted = performance.now();
-  const verifier = auth(request, "verifier"); if (!verifier) return errorResponse(401, "unauthorized", "Verifier authorization required.");
+  const account = await accountFromRequest(request);
+  const verifier = account?.role === "recruiter" ? account.id : auth(request, "verifier"); if (!verifier) return errorResponse(401, "unauthorized", "Verifier authorization required.");
   if (!(await rateLimit(request, "credential-verify", 120))) return tooMany();
   const query = CredentialQuerySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams)); if (!query.success) return errorResponse(400, "invalid_input", "Credential query is invalid.");
   await seedDemoCredential();

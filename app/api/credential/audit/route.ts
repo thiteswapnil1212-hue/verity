@@ -1,11 +1,13 @@
 import { z } from "zod";
+import { accountFromRequest } from "../../../../lib/auth.ts";
 import { apiState, auth, errorResponse, json, readJson } from "../../../../lib/api.ts";
 import { decodeCredentialToken, verifyStatelessToken } from "../../../../lib/credential.ts";
 import { findCredential, listAuditForCredential } from "../../../../lib/db.ts";
 const Body = z.object({ credentialId: z.string().min(1).max(6000), identityToken: z.string().max(6000).optional() });
 // Who saw my card: only the owning student can read the view log.
 export async function POST(request: Request): Promise<Response> {
-  const student = auth(request, "student"); if (!student) return errorResponse(401, "unauthorized", "Student authorization required.");
+  const account = await accountFromRequest(request);
+  const student = account?.role === "student" ? account.id : auth(request, "student"); if (!student) return errorResponse(401, "unauthorized", "Student authorization required.");
   const parsed = await readJson(request, Body); if ("response" in parsed) return parsed.response;
   const credential = await decodeCredentialToken(parsed.value.credentialId) ?? await findCredential(parsed.value.credentialId) ?? apiState.credentials.get(parsed.value.credentialId);
   if (!credential) return errorResponse(404, "not_found", "Credential not found.");

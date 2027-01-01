@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { accountFromRequest } from "../../../../lib/auth.ts";
 import { apiState, auth, errorResponse, json, readJson } from "../../../../lib/api.ts";
 import { decodeCredentialToken, verifyStatelessToken } from "../../../../lib/credential.ts";
 import { findCredential, recordAudit, revokeCredentialDb } from "../../../../lib/db.ts";
@@ -8,7 +9,8 @@ const Body = z.object({ credentialId: z.string().min(1).max(6000), identityToken
 // The student who owns a card (or a reviewer) can revoke it. Revocation is
 // checked on every verify, including the signed-token path.
 export async function POST(request: Request): Promise<Response> {
-  const student = auth(request, "student");
+  const account = await accountFromRequest(request);
+  const student = account?.role === "student" ? account.id : auth(request, "student");
   const reviewer = auth(request, "reviewer");
   if (!student && !reviewer) return errorResponse(401, "unauthorized", "Authorization required.");
   const parsed = await readJson(request, Body); if ("response" in parsed) return parsed.response;

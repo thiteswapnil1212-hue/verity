@@ -65,7 +65,7 @@ async function api(path: string, token: string, init: RequestInit = {}): Promise
 }
 
 export default function Home() {
-  const [tab, setTab] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "employer" ? "employer" : "student");
+  const [tab, setTab] = useState(() => { if (typeof window === "undefined") return "student"; const t = new URLSearchParams(window.location.search).get("tab"); return t && ["account","student","recruiter","employer"].includes(t) ? t : "student"; });
   const [tokens, setTokens] = useState({ student: "", reviewer: "", verifier: "" });
   const [persona, setPersona] = useState<string>("");
   const [run, setRun] = useState<Json | null>(null);
@@ -113,15 +113,8 @@ export default function Home() {
   useEffect(() => {
     if (!challenge) return;
     setSeconds(120); setTimerReady(false);
-    // Start the clock only once the task is actually on screen, so
-    // scrolling to it does not eat the two minutes.
-    const el = challengeRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") { setTimerReady(true); return; }
-    const io = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) { setTimerReady(true); io.disconnect(); }
-    }, { threshold: 0.35 });
-    io.observe(el);
-    return () => io.disconnect();
+    // The clock never starts by itself. The student reads the warning
+    // first and presses "I am ready" when they want the 2 minutes.
   }, [challenge]);
   useEffect(() => {
     if (busy !== "start" && busy !== "challenge") { setWorkStep(0); return; }
@@ -221,7 +214,7 @@ export default function Home() {
   const activeDays = evidence.filter((e) => Number(e.tasks) > 0).length;
   const hasCard = !!obj(run?.credential).id;
   const captainText = hasCard ? "Proof card issued" : challenge ? "One live question first" : run?.outcome === "human_review" ? "A person will review this" : statusText(run?.outcome);
-  const captainWhy = hasCard ? "The work is real, no machine pattern was found, and the live answer proved ownership."
+  const captainWhy = hasCard ? (activeDays < 5 ? "The work record is thin, so confidence is low — but no machine pattern was found and the live answer proved ownership, so the card is issued with that limit shown." : "The work is real, no machine pattern was found, and the live answer proved ownership.")
     : challenge ? "The work looks real so far. One quick live question proves it is really yours."
     : run?.outcome === "human_review" ? "Something needs a closer look. This is not a rejection — a person decides next."
     : "The Captain decides after the three agents speak.";
@@ -233,7 +226,7 @@ export default function Home() {
     return [recommendationText(obj(t.details).recommendation), agentSource(t)].filter(Boolean).join(" ");
   };
   const checkers = [
-    { name: "Agent 1 · Evidence — enough work?", warn: false, waiting: !run, body: run ? `${activeDays} active day${activeDays === 1 ? "" : "s"} in 30 days${activeDays ? `: ${evidence.filter((e) => Number(e.tasks) > 0).slice(0, 6).map((e) => `${fmtDate(e.date)} (${text(e.tasks)} task${Number(e.tasks) === 1 ? "" : "s"})`).join(", ")}${activeDays > 6 ? ", and more" : ""}` : ""}. ${activeDays < 5 ? "That is thin evidence, so confidence stays low — it is not treated as a machine pattern." : "Enough to check properly."}` : "Waiting for the work record.", source: agentLine("evidence") },
+    { name: "Agent 1 · Evidence — enough work?", warn: false, waiting: !run, body: run ? `${activeDays} active day${activeDays === 1 ? "" : "s"} in the last 90 days${activeDays ? `: ${evidence.filter((e) => Number(e.tasks) > 0).slice(0, 6).map((e) => `${fmtDate(e.date)} (${text(e.tasks)} task${Number(e.tasks) === 1 ? "" : "s"})`).join(", ")}${activeDays > 6 ? ", and more" : ""}` : ""}. ${activeDays < 5 ? (hasCard ? "That is thin evidence on its own, so confidence stays low — the card was issued only because the live answer proved ownership and no machine pattern was found." : "That is thin evidence, so confidence stays low — it is not treated as a machine pattern.") : "Enough to check properly."}` : "Waiting for the work record.", source: agentLine("evidence") },
     { name: "Agent 2 · Integrity — copied or automated?", warn: text(integrity.risk) !== "low", waiting: !run, body: !run ? "Waiting." : integrityReasons.length ? integrityReasons.map(reasonText).join(". ") + "." : "No copy or machine pattern found.", source: agentLine("integrity") },
     { name: "Agent 3 · Assessment — really yours?", warn: false, waiting: !hasCard && !agentEvent("assessment"), body: hasCard ? "Live question answered well — the work is really theirs." : challenge ? "One live question remains, below. This agent judges your answer." : run?.outcome === "human_review" ? "Not reached — the Captain sent the case to a person first." : "Waiting for the live question.", source: agentLine("assessment") },
   ];
@@ -319,7 +312,7 @@ export default function Home() {
                 <div className="kpi blue"><small>Trust</small><strong>{pct(confidence.score)}</strong><span>{run.outcome === "human_review" ? "How complete the records are" : `${text(confidence.band)} confidence`}</span></div>
                 <div className={`kpi kpi-trust ${text(integrity.risk) === "low" ? "" : text(integrity.risk) === "high" ? "red" : "amber"}`}><small>Concern</small><strong>{trustText(integrity.risk)}</strong><span>{Array.isArray(integrity.reasonCodes) && integrity.reasonCodes.length ? (integrity.reasonCodes as string[]).map(reasonText).join(" · ") : "No concerns found"}</span></div>
               </div>
-              {scoreNote && <p className="hint score-note">{scoreNote}</p>}
+              <p className="hint score-note">{scoreNote || "Work is how strong the activity looks. Trust is how complete the record is. They are separate — a thin record can still be genuine, it just earns lower trust."}</p>
               <details className="access"><summary>See the detail — activity and scores</summary>
               <h3>Your activity over time</h3>
               <p className="sub">{evidence.filter((e) => Number(e.tasks) > 0).length} active days · {evidence.reduce((n, e) => n + (Number(e.tasks) || 0), 0)} tasks finished · {run.source === "github" ? "public contributions counted" : `${evidence.reduce((n, e) => n + (Number(e.hours) || 0), 0)} hours of work`}. Each bar is one day; taller means more tasks finished.</p>
@@ -340,7 +333,7 @@ export default function Home() {
               {timerReady
                 ? <span className={`timer ${seconds <= 30 ? "urgent" : ""}`} aria-live="polite"><span className="dot" />{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span>
                 : <button type="button" className="btn small secondary" onClick={() => setTimerReady(true)}>I am ready — start timer</button>}</div>
-              <p className="sub">This short task shows the work is really yours. It is not an exam, and you have two minutes.</p>{errorBox("challenge")}<p>{text(challenge.prompt)}</p>
+              <p className="sub"><b>Timed:</b> you get 2 minutes, and the clock starts only when you press “I am ready — start timer” above. Read the task first. This short task shows the work is really yours — it is not an exam.</p>{errorBox("challenge")}<p>{text(challenge.prompt)}</p>
               <p className="sub">Worked examples: {arr(challenge.visibleTests).map((t) => `numbers ${(Array.isArray(t.input) ? t.input.join(", ") : text(t.input))} → answer ${text(t.expected)}`).join(" · ")}</p>
               <label htmlFor="explanation">Explain your approach</label>
               <textarea id="explanation" value={explanation} onChange={(e) => setExplanation(e.target.value)} placeholder="In your own words: how did you solve it?" />
@@ -359,7 +352,7 @@ export default function Home() {
                 <dt>Issued by</dt><dd>{text(obj(run.credential).issuer)}</dd>
                 <dt>Your name</dt><dd>{text(obj(run.persona).displayName)} — <b>Name hidden</b> from recruiters. No college, no GitHub username, no repo names are shared.</dd>
 </dl>
-              <div className="row"><button className="btn" onClick={() => act("copy", async () => { const link = `${window.location.origin}/app?tab=employer&card=${encodeURIComponent(text(obj(run.credential).id))}`; if (navigator.share) { await navigator.share({ title: "My Verity proof card", text: "Check my verified work — my name stays hidden until I reveal it.", url: link }); setNotice("Share link ready. The employer just opens it — no code to type."); } else { await navigator.clipboard.writeText(link); setNotice("Share link copied. Send it to an employer — they just open it, no code to type."); } })}>Share link</button>
+              <label htmlFor="share-link">Your share link</label><input id="share-link" readOnly value={typeof window !== "undefined" ? `${window.location.origin}/app?tab=employer&card=${encodeURIComponent(text(obj(run.credential).id))}` : ""} onFocus={(e) => e.target.select()} /><p className="hint">Send this link to a recruiter. It opens your card with your name hidden.</p><div className="row"><button className="btn" onClick={() => act("copy", async () => { const link = `${window.location.origin}/app?tab=employer&card=${encodeURIComponent(text(obj(run.credential).id))}`; if (navigator.share) { await navigator.share({ title: "My Verity proof card", text: "Check my verified work — my name stays hidden until I reveal it.", url: link }); setNotice("Share link ready. The employer just opens it — no code to type."); } else { await navigator.clipboard.writeText(link); setNotice("Share link copied. Send it to an employer — they just open it, no code to type."); } })}>Share link</button>
                 <button className="btn secondary" onClick={() => { switchTab("employer"); act("verify", () => loadVerify(false), "employer"); }}>See employer view</button>
                 <button className="btn secondary" disabled={!!busy} onClick={() => setConfirm({ title: "Reveal your name?", body: "This one employer can see your name for 24 hours. Everyone else still sees only your work.", action: "Reveal my name", run: () => act("grant", grant) })}>Reveal my name</button>
                 <button className="btn secondary" disabled={!!busy} onClick={() => setConfirm({ title: "Stop sharing your name?", body: "Every name reveal ends now. Recruiters will again see only your work, with your name hidden.", action: "Stop sharing", run: () => act("stop", async () => { await api("/api/disclosure/revoke", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, ...(identityToken ? { identityToken } : {}) }) }); setDisclosureToken(""); setNotice("Name sharing stopped. Recruiters now see only your work — name hidden."); }) })}>Stop sharing</button>
@@ -477,18 +470,7 @@ export default function Home() {
         {!credentialId && <div className="empty"><b>No card opened yet</b>Ask the student for their share link and open it — nothing to type.</div>}
         <div className="row">{!credentialId && <details className="more-cases"><summary>See an example card</summary><p className="hint">A labelled example so recruiters can see the check before a student shares a link.</p><button className="btn secondary" disabled={!!busy || !tokens.verifier} onClick={() => act("sample", async () => { const d = await api("/api/credential/sample", tokens.verifier); const id = text(d.credentialId); setCredentialId(id); setVerify(null); const q = new URLSearchParams({ credentialId: id, discloseIdentity: "false", verifierId: "employer-demo" }); setVerify(await api(`/api/credential/verify?${q}`, tokens.verifier)); setNotice("This is an example card. A real student's card checks the same way, with their name hidden."); }, "employer")}>{busy === "sample" ? "Opening example…" : "Open example card"}</button></details>}
         <button className="btn" disabled={!!busy || !credentialId} onClick={() => act("verify", () => loadVerify(false), "employer")}>Check this card again</button>
-        <button className="btn secondary" disabled={!!busy || !credentialId} onClick={() => act("edited", async () => { setVerify(null);
-          // Demo: change one word inside the card code, keep the old seal.
-          // Verification must fail, showing edits cannot pass unnoticed.
-          const parts = credentialId.trim().split(".");
-          if (parts.length !== 2) throw new Error("Open a genuine share link first, then try editing it.");
-          const payload = JSON.parse(atob(parts[0].replaceAll("-", "+").replaceAll("_", "/"))) as Json;
-          const cred = obj(payload.credential); cred.skill = "Expert everything"; payload.credential = cred;
-          const edited = `${btoa(JSON.stringify(payload)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "")}.${parts[1]}`;
-          const q = new URLSearchParams({ credentialId: edited, discloseIdentity: "false", verifierId: "employer-demo" });
-          setVerify(await api(`/api/credential/verify?${q}`, tokens.verifier));
-          setNotice("One word was changed inside the card. Watch it fail the check.");
-        }, "employer")}>Try an edited card</button></div>
+        </div>
         <p className="hint">The candidate's name appears only if they chose to share it with you.</p>
         <div className="next-steps"><h3>What to do next</h3><ol>
           <li><b>Genuine card, name hidden:</b> judge the work first. Ask the student to reveal their name when you are ready to talk.</li>

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 process.env.VERITY_SIGNING_SECRET ||= "test-signing-secret";
-const { mapGitHubEvents, ownershipCodeFound } = await import("../lib/github.ts");
+const { mapGitHubEvents } = await import("../lib/github.ts");
 const { assessIntegrity } = await import("../lib/integrity.ts");
 
 test("public GitHub events map to 90 daily records without the username", () => {
@@ -34,8 +34,12 @@ test("sparse GitHub history is thin evidence, not a machine pattern", () => {
   assert.equal(integrity.risk, "low");
 });
 
-test("ownership code must appear in bio or README text", () => {
-  assert.equal(ownershipCodeFound(["hi verity-abcd1234"], "verity-abcd1234"), true);
-  assert.equal(ownershipCodeFound(["hi", null], "verity-abcd1234"), false);
-  assert.equal(ownershipCodeFound(["verity-abcd1234"], "short"), false);
+test("GitHub record source keeps only the last 90 days", () => {
+  const asOf = new Date("2027-01-01T12:00:00.000Z");
+  const result = mapGitHubEvents([
+    { type: "PushEvent", created_at: "2026-09-01T10:00:00Z", payload: { size: 9 } },
+  ], "TypeScript programming", asOf);
+  assert.equal(result.records.length, 90);
+  assert.equal(result.activeDays, 0);
+  assert.equal(result.totalTasks, 0);
 });

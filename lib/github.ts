@@ -64,21 +64,3 @@ export async function fetchGitHubEvidence(username: string): Promise<GitHubEvide
   }
   return mapGitHubEvents(Array.isArray(events) ? events : [], skill);
 }
-
-export function ownershipCodeFound(texts: readonly (string | null | undefined)[], code: string): boolean {
-  return code.length >= 8 && texts.some((t) => t?.includes(code));
-}
-/** Ownership proof: the student puts a one-time code in their GitHub bio
- *  or profile README. Only the account owner can edit those, so finding
- *  the code proves the username is theirs. */
-export async function verifyGitHubOwnership(username: string, code: string): Promise<boolean> {
-  const headers = { accept: "application/vnd.github+json", "user-agent": "verity-verification" };
-  const userRes = await fetch(`https://api.github.com/users/${encodeURIComponent(username)}`, { headers, signal: AbortSignal.timeout(8000) }).catch(() => null);
-  const bio = userRes?.ok ? ((await userRes.json()) as { bio?: string | null }).bio : null;
-  if (ownershipCodeFound([bio], code)) return true;
-  for (const branch of ["main", "master"]) {
-    const readme = await fetch(`https://raw.githubusercontent.com/${encodeURIComponent(username)}/${encodeURIComponent(username)}/${branch}/README.md`, { signal: AbortSignal.timeout(8000) }).catch(() => null);
-    if (readme?.ok && ownershipCodeFound([await readme.text()], code)) return true;
-  }
-  return false;
-}

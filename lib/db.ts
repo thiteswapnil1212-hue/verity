@@ -436,10 +436,3 @@ export async function decideRevealRequest(requestId: string, studentId: string, 
   const r = rows?.[0];
   return r ? { credentialId: r.credential_id, recruiterId: r.recruiter_id } : undefined;
 }
-
-export async function setGitHubVerificationCode(userId: string, code: string): Promise<boolean> {
-  return run("UPDATE users SET github_verification_code=$2 WHERE id=$1", [userId, code]);
-}
-export async function markGitHubVerified(userId: string, username: string): Promise<boolean> {
-  return run("UPDATE users SET github_username=$2, github_verified_username=$2, github_verified_at=now() WHERE id=$1", [userId, username]);
-}

@@ -34,6 +34,27 @@ test("sparse GitHub history is thin evidence, not a machine pattern", () => {
   assert.equal(integrity.risk, "low");
 });
 
+test("heavy GitHub days keep real counts, not a capped same pattern", () => {
+  const asOf = new Date("2027-01-01T12:00:00.000Z");
+  // Five heavy genuine days, each above the old 30-task daily cap with a
+  // different real total. Capping made all five read exactly 30, and the
+  // identical signatures were flagged as a scripted pattern.
+  const sizes = [31, 45, 38, 52, 41];
+  const dates = ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01"];
+  const { records, activeDays } = mapGitHubEvents(sizes.map((size, i) => ({
+    type: "PushEvent",
+    created_at: `${dates[i]}T10:00:00Z`,
+    repo: { name: "someone/a" },
+    payload: { size },
+  })), "TypeScript programming", asOf);
+  assert.equal(activeDays, 5);
+  assert.deepEqual(records.filter((r) => r.tasks > 0).map((r) => r.tasks), sizes);
+  const integrity = assessIntegrity({ records: records.map((r, i) => ({ ...r, id: `gh-${i}`, witnessStatus: r.witnessRecord.status })) });
+  assert.deepEqual(integrity.reasonCodes, []);
+  assert.equal(integrity.requiresHumanReview, false);
+  assert.equal(integrity.risk, "low");
+});
+
 test("GitHub record source keeps only the last 90 days", () => {
   const asOf = new Date("2027-01-01T12:00:00.000Z");
   const result = mapGitHubEvents([

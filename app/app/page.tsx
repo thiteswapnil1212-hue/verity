@@ -284,26 +284,33 @@ export default function Home() {
   const captainRoute = hasCard ? "card" : (challenge || viva) ? "question" : run?.outcome === "human_review" ? "review" : "";
 
   return <div className="shell">
-    <aside className="sidebar">
+    <header className="topbar">
       <a className="brand brand-link" href="/" aria-label="Verity home">
         <div className="brand-mark" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 64 64"><path d="M32 6l19 6.5V30c0 13-8 22.3-19 27C21 52.3 13 43 13 30V12.5z" fill="none" stroke="#c8d0d8" strokeWidth="4"/><path d="M21.5 32.5l7.5 7.5L44 24.5" fill="none" stroke="#a3e635" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
         <div className="brand-name">Verity</div>
       </a>
-      <div className="side-label">Menu</div>
-      <nav className="tabs" aria-label="Main">
-        {[["account", authLoading ? "Account" : account ? "My profile" : "Create account"], ["student", "My verification"], ["recruiter", "Find students"], ["employer", "Verify a card"]].map(([id, label]) =>
-          <button key={id} aria-selected={tab === id} onClick={() => switchTab(id)}>{icon(portalIcons[id])}{label}</button>)}
-      </nav>
-      <details className="reviewer-access"><summary>Reviewer access</summary>
-        <nav className="tabs demo-tabs" aria-label="Reviewer tools">
-          {[["reviewer", "Review queue"], ["metrics", "How we test"]].map(([id, label]) =>
+      <nav className="topnav" aria-label="Main">
+        <div className="nav-group" role="group" aria-label="For students">
+          <span className="nav-group-label">Student</span>
+          {[["student", "My verification"], ["account", "My profile"]].map(([id, label]) =>
             <button key={id} aria-selected={tab === id} onClick={() => switchTab(id)}>{icon(portalIcons[id])}{label}</button>)}
-        </nav></details>
-      <div className="side-foot">
+        </div>
+        <div className="nav-group" role="group" aria-label="For recruiters">
+          <span className="nav-group-label">Recruiter</span>
+          {[["recruiter", "Find students"], ["employer", "Verify a card"]].map(([id, label]) =>
+            <button key={id} aria-selected={tab === id} onClick={() => switchTab(id)}>{icon(portalIcons[id])}{label}</button>)}
+        </div>
+      </nav>
+      <div className="topbar-right">
         <span className="synthetic"><span className={`dot ${status && obj(status.llm).configured ? "on" : ""}`} />{githubUsername.trim() || run?.source === "github" ? "Real public GitHub work" : "Verified work records"}</span>
-        <p className="side-note">Your work, our confidence, and trust checks are always shown separately. Nobody is rejected automatically.</p>
+        <details className="reviewer-access"><summary>Reviewer</summary>
+          <nav className="demo-tabs" aria-label="Reviewer tools">
+            {[["reviewer", "Review queue"], ["metrics", "How we test"]].map(([id, label]) =>
+              <button key={id} aria-selected={tab === id} onClick={() => switchTab(id)}>{icon(portalIcons[id])}{label}</button>)}
+          </nav></details>
+        <button className="account-btn" aria-selected={tab === "account"} onClick={() => switchTab("account")}>{icon(portalIcons.account)}{authLoading ? "Account" : account ? text(account.displayName) || "My profile" : "Sign in"}</button>
       </div>
-    </aside>
+    </header>
     <div className="main">
     <main className="wrap">
       {tab === "student" && <section className="hero">
@@ -454,7 +461,7 @@ export default function Home() {
       </div>}
 
 
-      {tab === "account" && <section className="panel" style={{ maxWidth: 760 }}>
+      {tab === "account" && <section className="panel account-panel">
         {authLoading ? <div aria-live="polite"><h2>Loading your account…</h2><p className="sub"><span className="spinner" /> One moment — checking whether you are signed in.</p></div> : !account ? <>
           <h2>{authForm.mode === "register" ? "Create your account" : "Sign in"}</h2>
           <p className="sub">Students keep their profile and proof card here. Recruiters search verified work without seeing names.</p>
@@ -524,7 +531,7 @@ export default function Home() {
         </>}
       </section>}
 
-      {tab === "recruiter" && <section className="panel" style={{ maxWidth: 860 }}>
+      {tab === "recruiter" && <section className="panel recruiter-panel">
         <h2>Find verified students</h2>
         <p className="sub">Search by skill only — no name, no college, no GitHub username. Judge the work first, then ask for the name.</p>
         {!account || text(account.role) !== "recruiter" ? <div className="empty"><b>Recruiter account needed</b>{account ? "You are signed in as a student. Sign out first, then create a recruiter account to search verified students." : "Create a recruiter account to search verified students."}

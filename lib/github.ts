@@ -36,7 +36,11 @@ export type GitHubDetail = {
 /** Student-only viva seeds: their own project names and recent commit
  *  subjects, so the 5 questions are about their real work. Never sent to
  *  a recruiter, never put on the card. */
-export type VivaSeeds = { project: string; language: string; recentWork: string[] };
+export type VivaSeeds = {
+  project: string; language: string; recentWork: string[];
+  repos: { name: string; language: string }[];
+  pullRequests: string[];
+};
 
 /** Optional server-only token: raises GitHub's rate limit. It does not
  *  unlock a student's private activity — only public events are read.
@@ -221,7 +225,7 @@ export async function fetchGitHubEvidence(username: string): Promise<GitHubFullE
       fact.hasTests = names.some((n) => /^(tests?|__tests__|spec)$/.test(n) || /\.(test|spec)\.[a-z]+$/.test(n));
     }
   }));
-  const prSearch = await fetchJson<{ items?: { repository_url?: string }[] }>(
+  const prSearch = await fetchJson<{ items?: { repository_url?: string; title?: string }[] }>(
     `https://api.github.com/search/issues?q=${encodeURIComponent(`author:${username} type:pr created:>=${since.slice(0, 10)}`)}&per_page=30`, headers);
   const externalPrs = prSearch?.items
     ? prSearch.items.filter((i) => !(i.repository_url ?? "").toLowerCase().includes(`/repos/${username.toLowerCase()}/`)).length
@@ -231,7 +235,9 @@ export async function fetchGitHubEvidence(username: string): Promise<GitHubFullE
   const seeds: VivaSeeds = {
     project: mainRepo?.name ?? "your main project",
     language: mainRepo?.language ?? top?.[0] ?? "your language",
-    recentWork: commits.slice(0, 3).map((c) => c.message.split("\n")[0].slice(0, 80)),
+    recentWork: commits.slice(0, 5).map((c) => c.message.split("\n")[0].slice(0, 80)),
+    repos: checkedRepos.map((r) => ({ name: r.name ?? "", language: r.language ?? "unknown" })).filter((r) => r.name),
+    pullRequests: (prSearch?.items ?? []).map((i) => (i.title ?? "").slice(0, 80)).filter(Boolean).slice(0, 5),
   };
   return { ...base, detail, seeds };
 }

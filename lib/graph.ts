@@ -141,12 +141,17 @@ export function createVerificationGraph(agents: AgentSet = { evidence: evidenceA
         // A strong score with clean integrity may issue; anything else
         // goes to a human. No LLM judgement is claimed in the trace.
         const score = state.challengeScore ?? 0;
-        const outcome = state.integrityRequiresReview || score < 0.7 ? "human_review" as const
+        // Same retry rule as the LLM path: one more round before a human.
+        const retry = !state.integrityRequiresReview && score < 0.7 && state.challengeRetries < 1;
+        const outcome = retry ? null
+          : state.integrityRequiresReview || score < 0.7 ? "human_review" as const
           : state.evidenceScore < 0.35 ? "insufficient_evidence" as const
             : state.evidenceConfidence < 0.55 || state.integrityRisk === "moderate" ? "issue_with_limitations" as const : "issue" as const;
         return { llmUnavailable: true, outcome,
-          verification: { status: outcome === "human_review" ? "needs_human_review" as const : "verified" as const, phase: "complete" as const, updatedAt: new Date().toISOString() },
-          trace: [event("assessment", "llm_unavailable", { reason: result.reason, modelsAttempted: (result.modelsAttempted ?? []).join(","), fallback: "deterministic_challenge_score", challengeScore: score, outcome })] };
+          challengeScore: retry ? undefined : state.challengeScore,
+          challengeRetries: state.challengeRetries + (retry ? 1 : 0),
+          verification: { status: outcome === "human_review" ? "needs_human_review" as const : outcome === null ? "assessing" as const : "verified" as const, phase: outcome === null ? "challenge" as const : "complete" as const, updatedAt: new Date().toISOString() },
+          trace: [event("assessment", "llm_unavailable", { reason: result.reason, modelsAttempted: (result.modelsAttempted ?? []).join(","), fallback: "deterministic_challenge_score", challengeScore: score, outcome: outcome ?? "challenge_retry" })] };
       }
       // Deterministic score gate on every path: an LLM "pass" can never
       // issue a card on a failing server-scored challenge, and an integrity

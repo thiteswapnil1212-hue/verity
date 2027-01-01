@@ -364,3 +364,13 @@ test("low challenge score cannot issue even when the model says pass", async () 
   assert.notEqual(run.outcome, "issue");
   assert.notEqual(run.outcome, "issue_with_limitations");
 });
+
+test("LLM unavailable with a low viva score retries once before human review", async () => {
+  const genuine = SYNTHETIC_PERSONAS.find((persona) => persona.label === "genuine");
+  const unavailable = async () => ({ status: "unavailable", reason: "timeout", retryCount: 0, providersAttempted: ["groq", "gemini"] });
+  const agents = { evidence: unavailable, integrity: unavailable, assessment: unavailable };
+  const run = await runVerification({ ...graphInput(genuine), challengeScore: 0.6 }, "fallback-low-retry", agents);
+  const interrupts = run.__interrupt__ ?? [];
+  assert.ok(interrupts.some((item) => item.value?.kind === "challenge_required"), JSON.stringify(run.outcome));
+  assert.notEqual(run.outcome, "human_review");
+});

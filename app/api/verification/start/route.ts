@@ -29,8 +29,8 @@ export async function POST(request: Request): Promise<Response> {
   const githubUsername = parsed.value.githubUsername?.trim();
   let github: Awaited<ReturnType<typeof fetchGitHubEvidence>> | undefined;
   if (githubUsername) {
-    if (!account || account.role !== "student" || !account.githubVerified || account.githubUsername.toLowerCase() !== githubUsername.toLowerCase())
-      return errorResponse(422, "github_not_verified", "Prove this GitHub is yours first: sign in, put your Verity code in your GitHub bio or profile README, and tap Verify ownership. Unverified work cannot get a verified card.");
+    // Ownership code removed by product decision: direct check. Honest
+    // limitation: account ownership of the GitHub username is not proven.
     try { github = await fetchGitHubEvidence(githubUsername); }
     catch (error) { return errorResponse(422, "github_unavailable", error instanceof Error ? error.message : "GitHub did not answer."); }
     if (github.activeDays === 0) return errorResponse(422, "github_no_activity", "No public GitHub work found in the last 90 days. Make some work public, or use a sample case below.");

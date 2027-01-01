@@ -84,6 +84,7 @@ export default function Home() {
   const [notice, setNotice] = useState("");
   const [consent, setConsent] = useState(false);
   const [studentName, setStudentName] = useState("");
+  const [githubUsername, setGithubUsername] = useState("");
   const [sharedCard, setSharedCard] = useState("");
   const [scoreNote, setScoreNote] = useState("");
   const [confirm, setConfirm] = useState<{ title: string; body: string; action: string; danger?: boolean; run: () => void } | null>(null);
@@ -152,7 +153,7 @@ export default function Home() {
   }
   async function start() {
     if (!tokens.student) throw new Error("Your session is still starting. Try again in a moment.");
-    const data = await api("/api/verification/start", tokens.student, { method: "POST", body: JSON.stringify({ personaId: persona, consent, displayName: studentName.trim() }) });
+    const data = await api("/api/verification/start", tokens.student, { method: "POST", body: JSON.stringify({ personaId: persona, consent, displayName: studentName.trim(), githubUsername: githubUsername.trim() }) });
     setScoreNote(""); setRun(data); rememberReviewCase(data); setChallenge(obj(data.challenge).token ? obj(data.challenge) : null); setExplanation("");
     setNotice(data.outcome === "challenge_required" ? "Your work looks consistent. One quick check remains." : data.outcome === "human_review" ? "A person will review this. You have not been rejected." : `Result: ${text(data.outcome).replaceAll("_", " ")}.`);
   }
@@ -256,7 +257,10 @@ export default function Home() {
 
       {tab === "student" && <div className="grid">
         <section className="panel" aria-labelledby="start-h"><h2 id="start-h">Connect your work</h2>
-          <p className="sub">Two sample cases. Try the real one first, then the machine-looking one — see how the decision changes.</p>
+          <p className="sub">Use your real public GitHub work, or try a sample case first.</p>
+          <label htmlFor="github-username">GitHub username <span className="hint">(optional, coding work only — employers never see it)</span></label>
+          <input id="github-username" value={githubUsername} maxLength={39} onChange={(e) => setGithubUsername(e.target.value)} placeholder="e.g. your-github-name" autoComplete="off" />
+          <p className="hint">Only your public activity from the last 30 days is read. Leave it empty to use a sample case:</p>
           <label htmlFor="student-name">Your name <span className="hint">(optional — employers cannot see it until you reveal it)</span></label>
           <input id="student-name" value={studentName} maxLength={60} onChange={(e) => setStudentName(e.target.value)} placeholder="Your name" autoComplete="name" />
           <div className="personas">{mainPersonas.map(([id, label, desc]) =>
@@ -265,8 +269,8 @@ export default function Home() {
             <div className="personas">{morePersonas.map(([id, label, desc]) =>
               <button key={id} className="persona" aria-pressed={persona === id} onClick={() => selectPersona(id)}><span className="persona-letter" aria-hidden="true">{label.slice(-1)}</span><span className="persona-copy"><b>{label}</b><span>{desc}</span></span></button>)}</div>
           </details>
-          <label className="consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> I agree to share this work history for verification. My name stays hidden until I choose to reveal it.</label>
-          <button className="btn big" disabled={!!busy || !tokens.student || !consent} onClick={() => act("start", start)}>{busy === "start" ? <><span className="spinner" />Checking your work…</> : "Check this work"}</button>
+          <label className="consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> I agree to share this work history for verification. My name and GitHub username stay hidden until I choose to reveal my name.</label>
+          <button className="btn big" disabled={!!busy || !tokens.student || !consent} onClick={() => act("start", start)}>{busy === "start" ? <><span className="spinner" />Checking your work…</> : githubUsername.trim() ? "Check my GitHub work" : "Check this sample work"}</button>
           <p className="hint">Takes about a minute. Nothing is shared without your permission.</p>
         </section>
         <div>
@@ -283,7 +287,7 @@ export default function Home() {
           {!run && busy !== "start" && <div className="empty"><b>Three AI agents will speak here</b>Agent 1 Evidence: is there enough real work? Agent 2 Integrity: does it look copied or automated? Agent 3 Assessment: can the student answer one live question? Then the Captain chooses — proof card, another question, or human review.</div>}
           {run && <>
             <section className="panel"><h2>What the three AI agents found</h2>
-              <p className="sub"><b>{text(obj(run.persona).displayName)}</b> · {text(obj(run.persona).skill)} · sample work record</p>
+              <p className="sub"><b>{text(obj(run.persona).displayName)}</b> · {text(obj(run.persona).skill)} · {run.source === "github" ? "real public GitHub work, username hidden" : "sample work record"}</p>
               <div className={`captain ${run.outcome === "human_review" && !hasCard ? "review" : ""}`}><small>Captain · chooses the next step</small><strong>{captainText}</strong><p>{captainWhy}</p>
                 <ol className="route" aria-label="Captain routing">{[["card", "Proof card"], ["question", "Another question"], ["review", "Human review"]].map(([id, label]) => <li key={id} className={captainRoute === id ? "chosen" : ""} aria-current={captainRoute === id ? "step" : undefined}>{captainRoute === id ? "→ " : ""}{label}</li>)}</ol>
                 <p className="route-note">The agents recommend. The Captain routes. Score and card rules stay fixed in code — an AI agent alone cannot issue a card.</p></div>
@@ -296,7 +300,7 @@ export default function Home() {
               {scoreNote && <p className="hint score-note">{scoreNote}</p>}
               <details className="access"><summary>See the detail — activity and scores</summary>
               <h3>Your activity over time</h3>
-              <p className="sub">{evidence.filter((e) => Number(e.tasks) > 0).length} active days · {evidence.reduce((n, e) => n + (Number(e.tasks) || 0), 0)} tasks finished · {evidence.reduce((n, e) => n + (Number(e.hours) || 0), 0)} hours of work. Each bar is one day; taller means more tasks finished.</p>
+              <p className="sub">{evidence.filter((e) => Number(e.tasks) > 0).length} active days · {evidence.reduce((n, e) => n + (Number(e.tasks) || 0), 0)} tasks finished · {run.source === "github" ? "public contributions counted" : `${evidence.reduce((n, e) => n + (Number(e.hours) || 0), 0)} hours of work`}. Each bar is one day; taller means more tasks finished.</p>
               <div className="chart">
                 <div className="timeline" role="img" aria-label={`${evidence.length} days of activity`} >
                   {evidence.map((e, i) => <i key={i} className={Number(e.tasks) > 0 ? "active" : ""} style={{ height: `${Math.max(4, (Number(e.tasks) / maxTasks) * 100)}%`, animationDelay: `${i * 22}ms` }} title={`${fmtDate(e.date)}: ${text(e.tasks)} tasks, ${text(e.hours)} hours`} />)}

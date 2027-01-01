@@ -12,15 +12,27 @@ type Resumer = typeof resumeVerification;
 let resumer: Resumer = resumeVerification;
 export function setVerificationResumerForTest(testResumer: Resumer): void { resumer = testResumer; }
 
-async function freshAssessment(verificationId: string, personaId: string, score: number, explanation: string) {
+type GitHubCarry = { skill: string; dailyTasks: number[]; dailyDifficulty: number[]; periodStart: string };
+function githubCarry(payload: Record<string, unknown> | undefined): GitHubCarry | undefined {
+  if (!payload || !Array.isArray(payload.dailyTasks) || typeof payload.skill !== "string" || typeof payload.periodStart !== "string") return undefined;
+  return { skill: payload.skill, dailyTasks: payload.dailyTasks.map(Number), dailyDifficulty: Array.isArray(payload.dailyDifficulty) ? payload.dailyDifficulty.map(Number) : [], periodStart: payload.periodStart };
+}
+function githubRecords(carry: GitHubCarry) {
+  const start = new Date(`${carry.periodStart}T00:00:00.000Z`);
+  return carry.dailyTasks.map((tasks, i) => { const d = new Date(start); d.setUTCDate(start.getUTCDate() + i);
+    return { date: d.toISOString().slice(0, 10), hours: 0, tasks, difficulty: carry.dailyDifficulty[i] ?? 2, errors: 0, fixTimeMinutes: 0, witnessRecord: { status: "confirmed" as const, reference: "github-public" } }; });
+}
+async function freshAssessment(verificationId: string, personaId: string, score: number, explanation: string, carry?: GitHubCarry) {
   // The graph thread lived in another instance's memory. Re-run the Captain
   // with the server-scored challenge result preset; agents re-inspect the
   // same synthetic evidence, so no judgement is fabricated.
   const persona = SYNTHETIC_PERSONAS.find((entry) => entry.id === personaId);
-  if (!persona) throw new Error("Persona unavailable for stateless resume.");
-  const records = persona.records.map((r, i) => ({ ...r, id: `${persona.id}-${i}`, witnessStatus: r.witnessRecord.status, edited: r.edited, revisionCount: r.revisionCount }));
-  const metrics = calculateMetrics({ skillId: persona.skill, records: persona.records, asOf: new Date().toISOString() });
-  return runVerification({ verificationId, sources: [{ id: "synthetic-activity", kind: "activity_record", origin: "synthetic fixture", observedAt: new Date().toISOString(), recordIds: records.map((r) => r.id), synthetic: true }], records: persona.records, integrityRecords: records, requiredSourceKinds: ["activity_record"], evidenceScore: metrics.skillEvidence.aggregateScore ?? 0, evidenceConfidence: metrics.evidenceConfidence.score, challengeScore: score, explanation }, verificationId);
+  if (!persona && !carry) throw new Error("Persona unavailable for stateless resume.");
+  const sourceRecords = carry ? githubRecords(carry) : persona!.records;
+  const skill = carry ? carry.skill : persona!.skill;
+  const records = sourceRecords.map((r, i) => ({ ...r, id: `${personaId}-${i}`, witnessStatus: r.witnessRecord.status, edited: "edited" in r ? r.edited : undefined, revisionCount: "revisionCount" in r ? r.revisionCount : undefined }));
+  const metrics = calculateMetrics({ skillId: skill, records: sourceRecords, asOf: new Date().toISOString() });
+  return runVerification({ verificationId, sources: [{ id: carry ? "github-public" : "synthetic-activity", kind: "activity_record", origin: carry ? "GitHub public activity" : "synthetic fixture", observedAt: new Date().toISOString(), recordIds: records.map((r) => r.id), synthetic: !carry }], records: sourceRecords, integrityRecords: records, requiredSourceKinds: ["activity_record"], evidenceScore: metrics.skillEvidence.aggregateScore ?? 0, evidenceConfidence: metrics.evidenceConfidence.score, challengeScore: score, explanation }, verificationId);
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -66,15 +78,16 @@ export async function POST(request: Request): Promise<Response> {
       // An unknown thread resumes into an empty state on a fresh instance;
       // detect that and re-run honestly instead of trusting it.
       const resumedInterrupt = (resumed as unknown as { __interrupt__?: unknown[] }).__interrupt__;
-      if (!resumed.trace?.length && !resumedInterrupt?.length && resumed.outcome == null && row.persona.startsWith("sample-")) throw new Error("thread_not_in_this_instance");
+      if (!resumed.trace?.length && !resumedInterrupt?.length && resumed.outcome == null && (row.persona.startsWith("sample-") || row.persona === "github")) throw new Error("thread_not_in_this_instance");
     } catch {
-      resumed = await freshAssessment(parsed.value.verificationId, row.persona, scored.result.score ?? 0, scored.explanation);
+      resumed = await freshAssessment(parsed.value.verificationId, row.persona, scored.result.score ?? 0, scored.explanation, githubCarry(attemptPayload));
     }
     row.trace = resumed.trace;
 
     // Updated metrics so the live-challenge parameter shows the real score.
     const persona = SYNTHETIC_PERSONAS.find((entry) => entry.id === row.persona);
-    const metrics = persona ? calculateMetrics({ skillId: persona.skill, records: persona.records, asOf: new Date().toISOString(), liveChallenge: { score: scored.result.score ?? 0, confidence: 0.9, evidenceReferences: [`challenge:${scored.result.challengeId}`] } }) : undefined;
+    const carry = githubCarry(attemptPayload);
+    const metrics = (persona || carry) ? calculateMetrics({ skillId: carry ? carry.skill : persona!.skill, records: carry ? githubRecords(carry) : persona!.records, asOf: new Date().toISOString(), liveChallenge: { score: scored.result.score ?? 0, confidence: 0.9, evidenceReferences: [`challenge:${scored.result.challengeId}`] } }) : undefined;
 
     const interruptions = (resumed as unknown as { __interrupt__?: Array<{ value?: { kind?: string } }> }).__interrupt__;
     const challengeRequired = interruptions?.some((item) => item.value?.kind === "challenge_required") ?? false;
@@ -84,7 +97,7 @@ export async function POST(request: Request): Promise<Response> {
       const challenge = visibleChallenge(nextId);
       if (!challenge) return errorResponse(503, "challenge_unavailable", "Retry challenge is unavailable.");
       const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-      const token = await signStatelessToken({ kind: "challenge_attempt", verificationId: row.id, personaId: row.persona, displayName: row.displayName, subject, challengeId: challenge.id, retries: retries + 1, expiresAt });
+      const token = await signStatelessToken({ kind: "challenge_attempt", verificationId: row.id, personaId: row.persona, displayName: row.displayName, subject, challengeId: challenge.id, retries: retries + 1, expiresAt, ...(carry ?? {}) });
       apiState.tokenVerification.set(token, row.id);
       return json({ result: scored.result, finalDecision: "challenge_required", ...(metrics ? { metrics } : {}), challenge: { challengeId: challenge.id, operation: challenge.operation, prompt: challenge.prompt, visibleTests: challenge.visibleExamples, token, expiresAt }, trace: resumed.trace });
     }
@@ -92,7 +105,7 @@ export async function POST(request: Request): Promise<Response> {
     row.outcome = resumed.outcome ?? "human_review";
     let credential: Record<string, unknown> | undefined;
     if (resumed.outcome === "issue" || resumed.outcome === "issue_with_limitations") {
-      const issued = await issueCredential({ issuer: "Verity", pseudonymousSubject: row.subject, skill: persona?.skill ?? "Python programming", evidencePeriod: { start: persona?.records[0]?.date ?? new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10), end: persona?.records.at(-1)?.date ?? new Date().toISOString().slice(0, 10) }, workScore: metrics?.skillEvidence.aggregateScore ?? null, confidence: { score: resumed.evidenceConfidence ?? 0.5, band: (resumed.evidenceConfidence ?? 0.5) >= 0.75 ? "high" : (resumed.evidenceConfidence ?? 0.5) >= 0.4 ? "moderate" : "low", factors: ["server_computed"] }, integrityStatus: resumed.integrityRisk ?? "unknown", expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString() });
+      const issued = await issueCredential({ issuer: "Verity", pseudonymousSubject: row.subject, skill: carry?.skill ?? persona?.skill ?? "Python programming", evidencePeriod: { start: carry?.periodStart ?? persona?.records[0]?.date ?? new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10), end: persona?.records.at(-1)?.date ?? new Date().toISOString().slice(0, 10) }, workScore: metrics?.skillEvidence.aggregateScore ?? null, confidence: { score: resumed.evidenceConfidence ?? 0.5, band: (resumed.evidenceConfidence ?? 0.5) >= 0.75 ? "high" : (resumed.evidenceConfidence ?? 0.5) >= 0.4 ? "moderate" : "low", factors: ["server_computed"] }, integrityStatus: resumed.integrityRisk ?? "unknown", expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString() });
       apiState.credentials.set(issued.id, issued);
       apiState.credentialOwners.set(issued.id, subject);
       apiState.identities.set(issued.pseudonymousSubject, { pseudonymousSubject: issued.pseudonymousSubject, displayName: row.displayName });

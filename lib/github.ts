@@ -8,6 +8,24 @@ import type { ActivityRecord } from "./data.ts";
  *  Hours are unknown on GitHub, so hours stay 0 rather than inventing them. */
 export type GitHubEvidence = { skill: string; records: ActivityRecord[]; activeDays: number; totalTasks: number };
 
+/** Optional server-only token: raises GitHub's rate limit. It does not
+ *  unlock a student's private activity — only public events are read.
+ *  Without it, the same public requests run unauthenticated. */
+export function gitHubHeaders(token: string | undefined = process.env.GITHUB_TOKEN): Record<string, string> {
+  const headers: Record<string, string> = {
+    accept: "application/vnd.github+json",
+    "user-agent": "verity-verification",
+    "x-github-api-version": "2022-11-28",
+  };
+  const trimmed = token?.trim();
+  if (trimmed) headers.authorization = `Bearer ${trimmed}`;
+  return headers;
+}
+
+export function isGitHubTokenConfigured(): boolean {
+  return Boolean(process.env.GITHUB_TOKEN?.trim());
+}
+
 type Event = { type?: string; created_at?: string; repo?: { name?: string }; payload?: { size?: number; action?: string; pull_request?: { merged?: boolean } } };
 
 export function mapGitHubEvents(events: readonly Event[], skill: string, asOf = new Date()): GitHubEvidence {
@@ -36,11 +54,20 @@ export function mapGitHubEvents(events: readonly Event[], skill: string, asOf = 
   return { skill, records, activeDays: records.filter((r) => r.tasks > 0).length, totalTasks: records.reduce((n, r) => n + r.tasks, 0) };
 }
 
+async function fetchGitHub(url: string, headers: Record<string, string>): Promise<Response> {
+  const response = await fetch(url, { headers, signal: AbortSignal.timeout(8000) });
+  // A bad or expired optional token must not break the public path.
+  if (response.status === 401 && headers.authorization) {
+    return fetch(url, { headers: gitHubHeaders(""), signal: AbortSignal.timeout(8000) });
+  }
+  return response;
+}
+
 export async function fetchGitHubEvidence(username: string): Promise<GitHubEvidence> {
-  const headers = { accept: "application/vnd.github+json", "user-agent": "verity-verification" };
+  const headers = gitHubHeaders();
   const [eventsRes, reposRes] = await Promise.all([
-    fetch(`https://api.github.com/users/${encodeURIComponent(username)}/events/public?per_page=100&page=1`, { headers, signal: AbortSignal.timeout(8000) }),
-    fetch(`https://api.github.com/users/${encodeURIComponent(username)}/repos?per_page=30&sort=updated`, { headers, signal: AbortSignal.timeout(8000) }),
+    fetchGitHub(`https://api.github.com/users/${encodeURIComponent(username)}/events/public?per_page=100&page=1`, headers),
+    fetchGitHub(`https://api.github.com/users/${encodeURIComponent(username)}/repos?per_page=30&sort=updated`, headers),
   ]);
   if (eventsRes.status === 404) throw new Error("We could not find that GitHub username. Check the spelling, or use a sample case below.");
   if (eventsRes.status === 403 || eventsRes.status === 429) throw new Error("GitHub is busy right now. Try again in a few minutes, or use a sample case below.");
@@ -48,7 +75,7 @@ export async function fetchGitHubEvidence(username: string): Promise<GitHubEvide
   const events = await eventsRes.json() as Event[];
   // GitHub public events cover up to 90 days / 300 events; fetch the rest.
   for (let page = 2; page <= 3 && events.length >= (page - 1) * 100; page++) {
-    const more = await fetch(`https://api.github.com/users/${encodeURIComponent(username)}/events/public?per_page=100&page=${page}`, { headers, signal: AbortSignal.timeout(8000) }).catch(() => null);
+    const more = await fetchGitHub(`https://api.github.com/users/${encodeURIComponent(username)}/events/public?per_page=100&page=${page}`, headers).catch(() => null);
     if (!more?.ok) break;
     const batch = await more.json() as Event[];
     if (!Array.isArray(batch) || batch.length === 0) break;

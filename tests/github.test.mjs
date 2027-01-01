@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 process.env.VERITY_SIGNING_SECRET ||= "test-signing-secret";
-const { mapGitHubEvents } = await import("../lib/github.ts");
+const { mapGitHubEvents, gitHubHeaders } = await import("../lib/github.ts");
 const { assessIntegrity } = await import("../lib/integrity.ts");
 
 test("public GitHub events map to 90 daily records without the username", () => {
@@ -42,4 +42,11 @@ test("GitHub record source keeps only the last 90 days", () => {
   assert.equal(result.records.length, 90);
   assert.equal(result.activeDays, 0);
   assert.equal(result.totalTasks, 0);
+});
+
+test("optional GitHub token is sent only when configured", () => {
+  assert.equal(gitHubHeaders("test-token").authorization, "Bearer test-token");
+  assert.equal(gitHubHeaders("  test-token  ").authorization, "Bearer test-token");
+  assert.equal("authorization" in gitHubHeaders(""), false);
+  assert.equal("authorization" in gitHubHeaders("   "), false);
 });

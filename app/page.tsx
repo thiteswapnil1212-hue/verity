@@ -1,3 +1,5 @@
+"use client";
+import { useEffect, useState } from "react";
 const Logo = () => (
   <span className="lp-logo" aria-hidden="true">
     <svg width="24" height="24" viewBox="0 0 64 64"><path d="M32 6l19 6.5V30c0 13-8 22.3-19 27C21 52.3 13 43 13 30V12.5z" fill="none" stroke="#c8d0d8" strokeWidth="4" /><path d="M21.5 32.5l7.5 7.5L44 24.5" fill="none" stroke="#a3e635" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -14,12 +16,18 @@ const steps = [
 
 const faqs = [
   ["Is this an AI detector?", "No. We do not catch AI. Using AI is not cheating here. We prove you did the work and understand it."],
-  ["Will employers see my name and college?", "Not at first. They see your work first. You share your name only if you want to."],
+  ["Will recruiters see my name and college?", "Not at first. They see your work first. You share your name only if you want to."],
   ["What if I study irregularly?", "That is fine. It does not lower your skill. If we are unsure, a person reviews your case. Nobody is rejected automatically."],
-  ["What work can I connect?", "Your public GitHub work today — it is Verity's work-record source. You give permission first, and employers never see your username. Rings records were not provided to us; if they become available, the same agents and proof card will check that record instead."],
+  ["What work can I connect?", "Your public GitHub work today — it is Verity's work-record source. You give permission first, and recruiters never see your username. Rings records were not provided to us; if they become available, the same agents and proof card will check that record instead."],
 ] as const;
 
 export default function Landing() {
+  const [account, setAccount] = useState<{role?:string;name?:string}|null>(null);
+  const [checked, setChecked] = useState(false);
+  useEffect(()=>{ fetch("/api/auth/me").then(r=>r.json()).then(d=>{ const a=d?.account; if(a?.id) setAccount({role:a.role,name:a.displayName}); }).catch(()=>{}).finally(()=>setChecked(true)); },[]);
+  const ctaHref = account?.role==="recruiter" ? "/app?tab=recruiter" : account ? "/app?tab=account" : "/app?tab=account";
+  const ctaLabel = !checked ? "Start verification" : account?.role==="recruiter" ? "Find students" : account ? "Open my profile" : "Start verification";
+  const heroLabel = !checked ? "Check the work" : account?.role==="recruiter" ? "Find verified students" : account ? "Continue — my profile" : "Check the work";
   return (
     <div className="lp">
       <header className="lp-nav">
@@ -31,17 +39,17 @@ export default function Landing() {
           <a href="#faq">FAQ</a>
         </nav>
         <a className="lp-nav-verify" href="/app?tab=employer">Verify a card</a>
-        <a className="lp-cta" href="/app?tab=account">Start verification</a>
+        <a className="lp-cta" href={ctaHref}>{ctaLabel}</a>
       </header>
 
       <main>
         <section className="lp-hero">
           <div className="lp-hero-copy">
             
-            <h1>Is that résumé<br />telling the truth?</h1>
+            <h1>Is that resume<br />telling the truth?</h1>
             <p className="lp-lede">Verity checks 90 days of real GitHub work, asks 5 short questions about your own project, and gives a proof card a recruiter can trust — without seeing the name first.</p>
             <div className="lp-actions">
-              <a className="lp-cta big" href="/app?tab=account">Check the work</a>
+              <a className="lp-cta big" href={ctaHref}>{heroLabel}</a>
             </div>
             <ul className="lp-hero-points">
               <li>No password sharing</li>
@@ -66,7 +74,7 @@ export default function Landing() {
                 <div><small>Confidence</small><strong>88%</strong><span>How much we checked</span></div>
                 <div><small>Trust check</small><strong>No concerns</strong><span>Nothing looks fake</span></div>
               </div>
-              <div className="lp-window-foot">
+              <div className="lp-params"><span>12 work parameters</span><span>5 viva questions</span><span>Score reasons on card</span><span>QR check</span></div><div className="lp-window-foot">
                 <span><b>Name hidden</b> — work first</span>
                 <span className="lp-signed">Checked · genuine and unchanged</span>
               </div>
@@ -77,7 +85,7 @@ export default function Landing() {
         <section className="lp-compare" aria-label="The problem">
           <div className="lp-wrap lp-story">
             
-            <h2>A résumé is only a claim.</h2>
+            <h2>A resume is only a claim.</h2>
             <p className="lp-big">Anyone can write “Python — expert”. Nobody can check it quickly. So college name and marks decide who gets noticed. Good students get missed.</p>
             <div className="lp-versus lp-cases">
               <div className="good"><p className="lp-case-tag">Real work</p><h3>Steady practice, mistakes fixed</h3><p>Three AI agents agree the work is real. Five questions about her own project confirm it is hers.</p><p className="lp-case-result">Captain: proof card issued ✓</p></div>
@@ -96,7 +104,7 @@ export default function Landing() {
               ))}
             </ol>
             <p className="lp-big">We check steady effort. We check mistakes you fixed. If something looks automated or copied, a person reviews it. You are never rejected automatically.</p>
-            <a className="lp-cta big" href="/app?tab=account">Start verification</a>
+            <a className="lp-cta big" href={ctaHref}>{ctaLabel}</a>
           </div>
         </section>
 
@@ -133,7 +141,7 @@ export default function Landing() {
               
               <h2>Simple answers.</h2>
               <p className="lp-faq-side">Connect your GitHub work and get your proof card.</p>
-              <a className="lp-link" href="/app?tab=account">Start verification →</a>
+              <a className="lp-link" href={ctaHref}>{ctaLabel} →</a>
             </div>
             <div>
               {faqs.map(([q, a]) => (
@@ -145,9 +153,9 @@ export default function Landing() {
 
         <section className="lp-final2">
           <div className="lp-wrap">
-            <h2>Show your work.<br />Get proof employers can trust.</h2>
+            <h2>Show your work.<br />Get proof recruiters can trust.</h2>
             <div className="lp-actions center">
-              <a className="lp-cta big" href="/app?tab=account">Start verification</a>
+              <a className="lp-cta big" href={ctaHref}>{ctaLabel}</a>
               <a className="lp-cta ghost big" href="/app?tab=employer">Verify a card</a>
             </div>
           </div>
@@ -164,7 +172,7 @@ export default function Landing() {
             <h3>Product</h3>
             <a href="#how">How it works</a>
             <a href="#employer">For recruiters</a>
-            <a href="/app?tab=account">Start verification</a>
+            <a href={ctaHref}>{ctaLabel}</a>
           </nav>
           <nav aria-label="Trust">
             <h3>Trust</h3>

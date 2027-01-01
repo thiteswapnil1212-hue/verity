@@ -38,12 +38,19 @@ export function mapGitHubEvents(events: readonly Event[], skill: string, asOf = 
     const day = byDate.get((e.created_at ?? "").slice(0, 10));
     if (!day) continue;
     let add = 0;
-    if (e.type === "PushEvent") add = Math.min(e.payload?.size ?? 1, 20);
+    // Real counts, no cap: capping a push at 20 and a day at 30 made every
+    // heavy genuine day read exactly the same, and integrity flagged the
+    // identical signatures as a scripted pattern. Metrics already saturate
+    // per day, so a huge count buys no extra score.
+    if (e.type === "PushEvent") {
+      const size = e.payload?.size;
+      add = typeof size === "number" && Number.isFinite(size) && size > 0 ? Math.floor(size) : 1;
+    }
     else if (e.type === "PullRequestEvent" && (e.payload?.action === "opened" || e.payload?.pull_request?.merged)) { add = 2; day.prs += 1; }
     else if (e.type === "IssuesEvent" && e.payload?.action === "opened") add = 1;
     else if (e.type === "PullRequestReviewEvent") add = 1;
     else if (e.type === "CreateEvent") add = 1;
-    if (add > 0) { day.tasks = Math.min(day.tasks + add, 30); if (e.repo?.name) day.repos.add(e.repo.name); }
+    if (add > 0) { day.tasks += add; if (e.repo?.name) day.repos.add(e.repo.name); }
   }
   const records: ActivityRecord[] = days.map((d) => ({
     date: d.date, hours: 0, tasks: d.tasks,

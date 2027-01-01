@@ -35,9 +35,15 @@ measurement; they are not the student product path.
    90 days (pushes, pull requests, issues and reviews) through GitHub's
    REST API and maps it to day-by-day evidence. Hours are unknown on
    GitHub and stay 0 rather than being invented. The username and repo
-   names never reach recruiters.
-2. A LangGraph Captain routes by state — evidence, integrity, live
-   challenge, assessment, human review — with conditional routing and
+   names never reach recruiters. Commit messages, pull requests,
+   README/tests presence and work in other projects feed 12 deterministic
+   work parameters (steady work, commit clarity, mistakes fixed,
+   collaboration, finished projects, recency, range, steady pieces,
+   fixes, outside work, human time pattern, growth). Every parameter
+   carries its evidence and a plain reason; a low score always says why.
+   No label is ever produced — evidence only.
+2. A LangGraph Captain routes by state — evidence, integrity, own-work
+   viva, assessment, human review — with conditional routing and
    bounded retries. Evidence, Integrity and Assessment agents reason with
    an LLM; deterministic code computes metrics, integrity signals,
    challenge hidden tests and signing.
@@ -46,10 +52,16 @@ measurement; they are not the student product path.
    If every model fails, built-in deterministic rules finish the job and
    the trace says so honestly. A model recommendation can never override
    a deterministic human-review signal, and a card can never issue on a
-   failing challenge score (deterministic gate on every path).
+   failing viva score (deterministic gate on every path). The viva is 5
+   short sequential questions about the student's own project, each
+   following from the previous answer; Agent 3 assesses understanding
+   (AI use is not treated as fraud), one retry round, then human review.
+   Sample evaluation cases keep the generic bounded challenge.
 4. Skill evidence, evidence confidence and integrity risk are shown
    separately. Consistency and recency affect confidence only.
-5. Issued proof cards are HMAC-signed server-side and travel as signed
+5. Issued proof cards carry the 12 parameters and score reasons inside
+   the signed payload and in Neon, so recruiters read the same evidence
+   and reasons the student saw. Cards are HMAC-signed server-side and travel as signed
    tokens that verify on any instance. Employers verify blind (name
    hidden); the student can reveal their name to one employer for up to
    7 days, and can revoke the card — revocation is checked on every

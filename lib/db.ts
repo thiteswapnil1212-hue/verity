@@ -97,6 +97,29 @@ CREATE TABLE IF NOT EXISTS consumed_tokens (
   token_hash TEXT PRIMARY KEY, consumed_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ALTER TABLE credentials ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS skill TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS github_username TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS company TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users (lower(email)) WHERE email IS NOT NULL;
+ALTER TABLE credentials ADD COLUMN IF NOT EXISTS credential_token TEXT;
+CREATE TABLE IF NOT EXISTS account_sessions (
+  token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
+  expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS shortlists (
+  recruiter_id TEXT NOT NULL REFERENCES users(id), credential_id TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (recruiter_id, credential_id)
+);
+CREATE TABLE IF NOT EXISTS reveal_requests (
+  id TEXT PRIMARY KEY, credential_id TEXT NOT NULL, recruiter_id TEXT NOT NULL REFERENCES users(id),
+  student_id TEXT NOT NULL REFERENCES users(id), status TEXT NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(), decided_at TIMESTAMPTZ,
+  UNIQUE (credential_id, recruiter_id)
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON account_sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_reveal_student ON reveal_requests(student_id, status);
 `;
 
 /** Idempotent schema setup, run once per instance. False when no database. */
@@ -176,13 +199,13 @@ export async function recordVerification(row: VerificationRecord): Promise<boole
   );
 }
 
-export async function recordCredential(credential: Credential, owner: string, displayName: string): Promise<boolean> {
+export async function recordCredential(credential: Credential, owner: string, displayName: string, credentialToken?: string): Promise<boolean> {
   return run(
-    `INSERT INTO credentials (id, pseudonymous_subject, owner, display_name, payload, issued_at, expires_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
-     ON CONFLICT (id) DO UPDATE SET payload = EXCLUDED.payload, display_name = EXCLUDED.display_name`,
+    `INSERT INTO credentials (id, pseudonymous_subject, owner, display_name, payload, issued_at, expires_at, credential_token)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     ON CONFLICT (id) DO UPDATE SET payload = EXCLUDED.payload, display_name = EXCLUDED.display_name, credential_token = COALESCE(EXCLUDED.credential_token, credentials.credential_token)`,
     [credential.id, credential.pseudonymousSubject, owner, displayName,
-     JSON.stringify(credential), credential.issuedAt, credential.expiresAt],
+     JSON.stringify(credential), credential.issuedAt, credential.expiresAt, credentialToken ?? null],
   );
 }
 
@@ -317,4 +340,96 @@ export async function recordConsent(subject: string, displayName: string, scope 
   );
   if (!user) return false;
   return run("INSERT INTO consent_records (user_id, scope, granted) VALUES ($1, $2, true)", [subject, scope]);
+}
+
+
+// --- Real accounts (Neon) -------------------------------------------------
+export type Account = { id: string; email: string; role: "student" | "recruiter"; displayName: string; skill: string; githubUsername: string; company: string };
+type AccountRow = { id: string; email: string; role: string; display_name: string | null; skill: string | null; github_username: string | null; company: string | null; password_hash?: string | null };
+const toAccount = (r: AccountRow): Account => ({ id: r.id, email: r.email, role: r.role === "recruiter" ? "recruiter" : "student", displayName: r.display_name ?? "", skill: r.skill ?? "", githubUsername: r.github_username ?? "", company: r.company ?? "" });
+const ACCOUNT_COLS = "id, email, role, display_name, skill, github_username, company";
+
+export async function createAccount(input: { id: string; email: string; passwordHash: string; role: string; displayName: string; company?: string }): Promise<Account | "exists" | undefined> {
+  const rows = await query<AccountRow>(
+    `INSERT INTO users (id, email, password_hash, role, display_name, company) VALUES ($1,$2,$3,$4,$5,$6)
+     ON CONFLICT DO NOTHING RETURNING ${ACCOUNT_COLS}`,
+    [input.id, input.email, input.passwordHash, input.role, input.displayName, input.company ?? null]);
+  if (!rows) return undefined;
+  return rows[0] ? toAccount(rows[0]) : "exists";
+}
+export async function findAccountByEmail(email: string): Promise<(Account & { passwordHash: string }) | undefined> {
+  const rows = await query<AccountRow>(`SELECT ${ACCOUNT_COLS}, password_hash FROM users WHERE lower(email) = lower($1)`, [email]);
+  const r = rows?.[0];
+  return r?.password_hash ? { ...toAccount(r), passwordHash: r.password_hash } : undefined;
+}
+export async function createAccountSession(tokenHash: string, userId: string, expiresAt: string): Promise<boolean> {
+  return run("INSERT INTO account_sessions (token_hash, user_id, expires_at) VALUES ($1,$2,$3)", [tokenHash, userId, expiresAt]);
+}
+export async function findSessionAccount(tokenHash: string): Promise<Account | undefined> {
+  const rows = await query<AccountRow>(
+    `SELECT ${ACCOUNT_COLS.split(", ").map((c) => `u.${c}`).join(", ")} FROM account_sessions s JOIN users u ON u.id = s.user_id
+     WHERE s.token_hash = $1 AND s.expires_at > now()`, [tokenHash]);
+  return rows?.[0] ? toAccount(rows[0]) : undefined;
+}
+export async function deleteAccountSession(tokenHash: string): Promise<boolean> {
+  return run("DELETE FROM account_sessions WHERE token_hash = $1", [tokenHash]);
+}
+export async function updateProfile(userId: string, p: { displayName: string; skill: string; githubUsername: string; company: string }): Promise<Account | undefined> {
+  const rows = await query<AccountRow>(
+    `UPDATE users SET display_name=$2, skill=$3, github_username=$4, company=$5 WHERE id=$1 RETURNING ${ACCOUNT_COLS}`,
+    [userId, p.displayName, p.skill || null, p.githubUsername || null, p.company || null]);
+  return rows?.[0] ? toAccount(rows[0]) : undefined;
+}
+export type OwnedCard = { credentialId: string; credentialToken: string | null; payload: Credential; revokedAt: string | null };
+export async function latestCardForOwner(owner: string): Promise<OwnedCard | undefined> {
+  const rows = await query<{ id: string; credential_token: string | null; payload: Credential; revoked_at: string | null }>(
+    "SELECT id, credential_token, payload, revoked_at FROM credentials WHERE owner = $1 ORDER BY issued_at DESC LIMIT 1", [owner]);
+  const r = rows?.[0];
+  return r ? { credentialId: r.id, credentialToken: r.credential_token, payload: r.payload, revokedAt: r.revoked_at } : undefined;
+}
+export type BlindProfile = { credentialId: string; skill: string; workScore: number | null; confidence: number | null; integrityStatus: string; evidencePeriod: { start: string; end: string }; issuedAt: string; expiresAt: string; shortlisted: boolean; revealStatus: string | null; revealedName?: string };
+export async function searchBlindProfiles(recruiterId: string, skill: string): Promise<BlindProfile[] | undefined> {
+  const rows = await query<{ id: string; payload: Credential; shortlisted: boolean; reveal_status: string | null; revealed_name: string | null }>(
+    `SELECT c.id, c.payload,
+       EXISTS (SELECT 1 FROM shortlists s WHERE s.recruiter_id=$1 AND s.credential_id=c.id) AS shortlisted,
+       (SELECT status FROM reveal_requests r WHERE r.recruiter_id=$1 AND r.credential_id=c.id) AS reveal_status,
+       (SELECT display_name FROM disclosure_grants g WHERE g.pseudonymous_subject=c.pseudonymous_subject AND g.verifier_id=$1 AND g.revoked_at IS NULL AND g.expires_at > now()) AS revealed_name
+     FROM (SELECT DISTINCT ON (owner) * FROM credentials WHERE owner IS NOT NULL AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now()) ORDER BY owner, issued_at DESC) c
+     JOIN users u ON u.id = c.owner AND u.email IS NOT NULL AND u.role = 'student'
+     WHERE ($2 = '' OR c.payload->>'skill' ILIKE '%' || $2 || '%')
+     ORDER BY c.issued_at DESC LIMIT 50`, [recruiterId, skill]);
+  return rows?.map((r) => ({ credentialId: r.id, skill: r.payload.skill, workScore: r.payload.workScore ?? null,
+    confidence: r.payload.confidence?.score ?? null, integrityStatus: r.payload.integrityStatus,
+    evidencePeriod: r.payload.evidencePeriod, issuedAt: r.payload.issuedAt, expiresAt: r.payload.expiresAt ?? "",
+    shortlisted: r.shortlisted, revealStatus: r.reveal_status, ...(r.revealed_name ? { revealedName: r.revealed_name } : {}) }));
+}
+export async function setShortlist(recruiterId: string, credentialId: string, save: boolean): Promise<boolean> {
+  return save
+    ? run("INSERT INTO shortlists (recruiter_id, credential_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [recruiterId, credentialId])
+    : run("DELETE FROM shortlists WHERE recruiter_id=$1 AND credential_id=$2", [recruiterId, credentialId]);
+}
+export async function credentialOwner(credentialId: string): Promise<{ owner: string; subject: string; displayName: string } | undefined> {
+  const rows = await query<{ owner: string | null; pseudonymous_subject: string; display_name: string | null }>(
+    "SELECT owner, pseudonymous_subject, display_name FROM credentials WHERE id=$1 AND revoked_at IS NULL", [credentialId]);
+  const r = rows?.[0];
+  return r?.owner ? { owner: r.owner, subject: r.pseudonymous_subject, displayName: r.display_name ?? "" } : undefined;
+}
+export async function createRevealRequest(id: string, credentialId: string, recruiterId: string, studentId: string): Promise<boolean> {
+  return run(`INSERT INTO reveal_requests (id, credential_id, recruiter_id, student_id) VALUES ($1,$2,$3,$4)
+    ON CONFLICT (credential_id, recruiter_id) DO UPDATE SET status='pending', decided_at=NULL WHERE reveal_requests.status='denied'`,
+    [id, credentialId, recruiterId, studentId]);
+}
+export type RevealRequest = { id: string; credentialId: string; recruiterId: string; company: string; status: string; createdAt: string };
+export async function listRevealRequestsForStudent(studentId: string): Promise<RevealRequest[] | undefined> {
+  const rows = await query<{ id: string; credential_id: string; recruiter_id: string; company: string | null; status: string; created_at: string }>(
+    `SELECT r.id, r.credential_id, r.recruiter_id, u.company, r.status, r.created_at FROM reveal_requests r
+     JOIN users u ON u.id=r.recruiter_id WHERE r.student_id=$1 ORDER BY r.created_at DESC LIMIT 50`, [studentId]);
+  return rows?.map((r) => ({ id: r.id, credentialId: r.credential_id, recruiterId: r.recruiter_id, company: r.company ?? "A recruiter", status: r.status, createdAt: new Date(r.created_at).toISOString() }));
+}
+export async function decideRevealRequest(requestId: string, studentId: string, approve: boolean): Promise<{ credentialId: string; recruiterId: string } | undefined> {
+  const rows = await query<{ credential_id: string; recruiter_id: string }>(
+    `UPDATE reveal_requests SET status=$3, decided_at=now() WHERE id=$1 AND student_id=$2 AND status='pending'
+     RETURNING credential_id, recruiter_id`, [requestId, studentId, approve ? "approved" : "denied"]);
+  const r = rows?.[0];
+  return r ? { credentialId: r.credential_id, recruiterId: r.recruiter_id } : undefined;
 }

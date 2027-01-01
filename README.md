@@ -111,3 +111,6 @@ public-key verification, and more work-tool connections
 identity travels only in its own student-held claim.
 
 
+
+
+GitHub note: students enter their GitHub username and Verity checks the public work directly. Account ownership is not separately verified; this is a known limitation.

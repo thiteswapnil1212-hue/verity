@@ -277,7 +277,7 @@ export default function Home() {
           <p className="sub">Connect your real public GitHub work. Recruiters see the work, never your username.</p>
           <label htmlFor="github-username">GitHub username <span className="hint">(coding work — recruiters never see it)</span></label>
           <input id="github-username" value={githubUsername} maxLength={39} onChange={(e) => { setGithubUsername(e.target.value); setPersona(""); }} placeholder="e.g. your-github-name" autoComplete="off" />
-          <p className="hint">Only your public activity from the last 90 days is read, with your permission.</p>
+          <p className="hint">GitHub is Verity's work-record source today. Only your public activity from the last 90 days is read, with your permission.</p>
           {githubUsername.trim() && <p className="hint">We check this public work directly. Please enter your own GitHub username — ownership is not separately verified.</p>}
           <label htmlFor="student-name">Your name <span className="hint">(recruiters cannot see it until you reveal it)</span></label>
           <input id="student-name" value={studentName} maxLength={60} onChange={(e) => setStudentName(e.target.value)} placeholder="Your name" autoComplete="name" />

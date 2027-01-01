@@ -300,6 +300,15 @@ export async function grantRevoked(subject: string, verifierId: string): Promise
   return Boolean(rows?.[0]?.revoked_at);
 }
 
+export async function revokeGrantsDb(subject: string): Promise<boolean> {
+  return run("UPDATE disclosure_grants SET revoked_at = now() WHERE pseudonymous_subject = $1 AND revoked_at IS NULL", [subject]);
+}
+export type AuditRow = { actor: string | null; event: string; detail: Record<string, unknown>; createdAt: string };
+export async function listAuditForCredential(credentialId: string): Promise<AuditRow[] | undefined> {
+  const rows = await query<{ actor: string | null; event: string; detail: Record<string, unknown>; created_at: string }>(
+    "SELECT actor, event, detail, created_at FROM audit_events WHERE subject = $1 ORDER BY created_at DESC LIMIT 50", [credentialId]);
+  return rows?.map((r) => ({ actor: r.actor, event: r.event, detail: r.detail ?? {}, createdAt: new Date(r.created_at).toISOString() }));
+}
 /** Record consent the student actually gave in the UI. Never fabricated. */
 export async function recordConsent(subject: string, displayName: string, scope = "work_verification"): Promise<boolean> {
   const user = await run(

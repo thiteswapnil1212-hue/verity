@@ -37,23 +37,27 @@ export function assessIntegrity(input: IntegrityInput): IntegrityResult {
     for (const record of records) references.add(`activity:${record.id}`);
   };
 
+  // Only days with actual work can form a pattern. Empty days all look
+  // identical by definition — a sparse real history (e.g. 3 active GitHub
+  // days in 30) is thin evidence, not a machine pattern.
+  const activeRecords = input.records.filter((record) => record.tasks > 0);
   const signatures = new Map<string, IntegrityRecord[]>();
-  for (const record of input.records) {
+  for (const record of activeRecords) {
     const signature = [record.hours, record.tasks, record.difficulty, record.errors, record.fixTimeMinutes].join(":");
     const bucket = signatures.get(signature) ?? [];
     bucket.push(record);
     signatures.set(signature, bucket);
   }
   const repeatedCount = [...signatures.values()].reduce((max, records) => Math.max(max, records.length), 0);
-  if (repeatedCount / input.records.length >= 0.7 && input.records.length >= 5) {
+  if (activeRecords.length >= 5 && repeatedCount / activeRecords.length >= 0.7) {
     reasonCodes.push("activity_pattern_compression");
     indicators.push("A large share of records repeat the same activity values.");
     const repeated = [...signatures.values()].find((records) => records.length === repeatedCount) ?? [];
     recordRefs(repeated);
   }
 
-  const paddingRecords = input.records.filter((record) => record.hours >= 6 && record.tasks <= 1);
-  if (paddingRecords.length / input.records.length >= 0.6) {
+  const paddingRecords = activeRecords.filter((record) => record.hours >= 6 && record.tasks <= 1);
+  if (activeRecords.length >= 5 && paddingRecords.length / activeRecords.length >= 0.6) {
     reasonCodes.push("hours_without_corresponding_work");
     indicators.push("Reported hours are frequently high relative to recorded task counts.");
     recordRefs(paddingRecords);

@@ -18,12 +18,12 @@ export async function GET(request: Request): Promise<Response> {
   if (!credential) return errorResponse(404, "not_found", "Credential not found.");
   const revoked = apiState.revokedCredentials.has(credential.id) || await credentialRevoked(credential.id);
   const checked = trusted ? await verifyCredential(credential, new Date(), revoked ? "revoked" : "active") : { valid: false, reason: "signature_mismatch" as const };
-  const credentialFields = ["id", "issuer", "pseudonymousSubject", "skill", "workScore", "evidencePeriod", "confidence", "integrityStatus", "issuedAt", "expiresAt", "version"];
+  const credentialFields = ["id", "issuer", "pseudonymousSubject", "skill", "workScore", "evidencePeriod", "confidence", "integrityStatus", "issuedAt", "expiresAt", "version", ...(credential.parameters ? ["parameters"] : []), ...(credential.scoreReasons ? ["scoreReasons"] : [])];
   const response: Record<string, unknown> = {
     synthetic: true,
     valid: checked.valid,
     reason: checked.reason,
-    credential: { id: credential.id, issuer: credential.issuer, pseudonymousSubject: credential.pseudonymousSubject, skill: credential.skill, workScore: credential.workScore ?? null, evidencePeriod: credential.evidencePeriod, confidence: credential.confidence, integrityStatus: credential.integrityStatus, issuedAt: credential.issuedAt, expiresAt: credential.expiresAt, version: credential.version },
+    credential: { id: credential.id, issuer: credential.issuer, pseudonymousSubject: credential.pseudonymousSubject, skill: credential.skill, workScore: credential.workScore ?? null, evidencePeriod: credential.evidencePeriod, confidence: credential.confidence, integrityStatus: credential.integrityStatus, issuedAt: credential.issuedAt, expiresAt: credential.expiresAt, version: credential.version, ...(credential.parameters ? { parameters: credential.parameters } : {}), ...(credential.scoreReasons ? { scoreReasons: credential.scoreReasons } : {}) },
     summaries: { en: credentialSummary(credential, "en"), hi: credentialSummary(credential, "hi") },
     fieldsDisclosed: [...credentialFields],
     verificationTimeMs: Math.round(performance.now() - verifyStarted),

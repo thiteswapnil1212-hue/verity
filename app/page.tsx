@@ -31,7 +31,7 @@ export default function Landing() {
           <a href="#faq">FAQ</a>
         </nav>
         <a className="lp-nav-verify" href="/app?tab=employer">Verify a card</a>
-        <a className="lp-cta" href="/app">Start verification</a>
+        <a className="lp-cta" href="/app?tab=account">Start verification</a>
       </header>
 
       <main>
@@ -41,7 +41,7 @@ export default function Landing() {
             <h1>Is that résumé<br />telling the truth?</h1>
             <p className="lp-lede">Verity checks 30 days of real work, asks one live question, and gives a proof card a recruiter can trust — without seeing the name first.</p>
             <div className="lp-actions">
-              <a className="lp-cta big" href="/app">Check the work</a>
+              <a className="lp-cta big" href="/app?tab=account">Check the work</a>
             </div>
             <ul className="lp-hero-points">
               <li>No password sharing</li>
@@ -51,7 +51,7 @@ export default function Landing() {
           </div>
 
           <figure className="lp-window" aria-label="Verity proof card">
-            <figcaption className="lp-window-bar"><i /><i /><i /><span>verity — proof card</span><em>name hidden</em></figcaption>
+            <figcaption className="lp-window-bar"><i /><i /><i /><span>verity — proof card</span><em>example · name hidden</em></figcaption>
             <div className="lp-window-body">
               <div className="lp-window-head">
                 <div><small>PYTHON PROGRAMMING</small><strong>30 days of work</strong></div>
@@ -96,7 +96,7 @@ export default function Landing() {
               ))}
             </ol>
             <p className="lp-big">We check steady effort. We check mistakes you fixed. If something looks automated or copied, a person reviews it. You are never rejected automatically.</p>
-            <a className="lp-cta big" href="/app">Start verification</a>
+            <a className="lp-cta big" href="/app?tab=account">Start verification</a>
           </div>
         </section>
 
@@ -133,7 +133,7 @@ export default function Landing() {
               <p className="lp-eyebrow dark"><span />FAQ</p>
               <h2>Simple answers.</h2>
               <p className="lp-faq-side">Connect your GitHub work and get your proof card.</p>
-              <a className="lp-link" href="/app">Start verification →</a>
+              <a className="lp-link" href="/app?tab=account">Start verification →</a>
             </div>
             <div>
               {faqs.map(([q, a]) => (
@@ -147,7 +147,7 @@ export default function Landing() {
           <div className="lp-wrap">
             <h2>Show your work.<br />Get proof employers can trust.</h2>
             <div className="lp-actions center">
-              <a className="lp-cta big" href="/app">Start verification</a>
+              <a className="lp-cta big" href="/app?tab=account">Start verification</a>
               <a className="lp-cta ghost big" href="/app?tab=employer">Verify a card</a>
             </div>
           </div>
@@ -164,7 +164,7 @@ export default function Landing() {
             <h3>Product</h3>
             <a href="#how">How it works</a>
             <a href="#employer">For recruiters</a>
-            <a href="/app">Start verification</a>
+            <a href="/app?tab=account">Start verification</a>
           </nav>
           <nav aria-label="Trust">
             <h3>Trust</h3>

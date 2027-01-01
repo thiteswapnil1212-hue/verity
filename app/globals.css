@@ -758,3 +758,15 @@ tbody tr:hover{background:#141b22}
 .working-steps li.done .working-dot{animation:none;background:#1d2b12;color:#a3e635;display:grid;place-items:center;font-size:10px;font-weight:800;width:20px;height:20px;margin-top:2px}
 .work-state{color:#a3e635;font-family:var(--font-mono),monospace;font-size:11px;text-transform:uppercase;letter-spacing:.08em;margin-left:6px}
 .working-steps li.queued .work-state{color:#8b96a1}
+
+/* ---------- Centered premium layout ---------- */
+.main{align-items:center}
+.wrap{width:min(1180px,100%);max-width:1180px;margin:0 auto;padding:40px clamp(20px,4vw,48px) 72px}
+.hero{max-width:860px;margin:0 auto 28px;text-align:left}
+.grid{grid-template-columns:minmax(320px,400px) minmax(0,1fr);gap:24px;max-width:1120px;margin:0 auto}
+.panel{border-radius:18px;padding:26px}
+.wrap>.panel{margin-left:auto;margin-right:auto}
+.lp-nav,.lp-hero,.lp-wrap{max-width:1180px;margin-left:auto;margin-right:auto}
+.lp-hero{gap:clamp(36px,5vw,72px)}
+body{letter-spacing:-.005em}
+@media(max-width:900px){.wrap{padding:24px 16px 52px}.grid{grid-template-columns:1fr}.panel{padding:20px;border-radius:16px}.hero{margin-bottom:20px}}

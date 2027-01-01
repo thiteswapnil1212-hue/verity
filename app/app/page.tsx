@@ -98,7 +98,7 @@ export default function Home() {
   const [profiles, setProfiles] = useState<Json[] | null>(null);
   const challengeRef = useRef<HTMLElement | null>(null);
 
-  useEffect(() => { const card = new URLSearchParams(window.location.search).get("card"); if (card) { setCredentialId(card); setSharedCard(card); setTab("employer"); } }, []);
+  useEffect(() => { const params = new URLSearchParams(window.location.search); const tabParam = params.get("tab"); if (tabParam && ["account","student","recruiter","employer"].includes(tabParam)) setTab(tabParam); const card = params.get("card"); if (card) { setCredentialId(card); setSharedCard(card); setTab("employer"); } }, []);
   async function loadMe() { const d = await api("/api/auth/me", ""); setMe(d); setAccount(obj(d.account).id ? obj(d.account) : null);
     if (obj(d.account).role === "student") { setStudentName(text(obj(d.account).displayName)); setGithubUsername(text(obj(d.account).githubUsername)); } }
   useEffect(() => { loadMe().catch(() => {}); }, []);
@@ -247,7 +247,7 @@ export default function Home() {
       </a>
       <div className="side-label">Menu</div>
       <nav className="tabs" aria-label="Main">
-        {[["account", account ? "My profile" : "Sign in"], ["student", "My verification"], ["recruiter", "Find students"], ["employer", "Verify a card"]].map(([id, label]) =>
+        {[["account", account ? "My profile" : "Create account"], ["student", "My verification"], ["recruiter", "Find students"], ["employer", "Verify a card"]].map(([id, label]) =>
           <button key={id} aria-selected={tab === id} onClick={() => switchTab(id)}>{icon(portalIcons[id])}{label}</button>)}
       </nav>
       <details className="reviewer-access"><summary>Reviewer access</summary>
@@ -460,8 +460,10 @@ export default function Home() {
       {tab === "recruiter" && <section className="panel" style={{ maxWidth: 860 }}>
         <h2>Find verified students</h2>
         <p className="sub">Search by skill only — no name, no college, no GitHub username. Judge the work first, then ask for the name.</p>
-        {!account || text(account.role) !== "recruiter" ? <div className="empty"><b>Recruiter account needed</b>Create a recruiter account to search verified students.
-          <div className="row"><button className="btn" onClick={() => { setAuthForm({ ...authForm, role: "recruiter" }); switchTab("account"); }}>Create recruiter account</button></div></div> : <>
+        {!account || text(account.role) !== "recruiter" ? <div className="empty"><b>Recruiter account needed</b>{account ? "You are signed in as a student. Sign out first, then create a recruiter account to search verified students." : "Create a recruiter account to search verified students."}
+          <div className="row">{account
+            ? <button className="btn" disabled={!!busy} onClick={() => act("logout", async () => { await api("/api/auth/logout", "", { method: "POST", body: "{}" }); setAccount(null); setMe(null); setAuthForm({ ...authForm, role: "recruiter", mode: "register" }); setNotice("Signed out. Now create your recruiter account."); switchTab("account"); }, "recruiter")}>Sign out and create recruiter account</button>
+            : <button className="btn" onClick={() => { setAuthForm({ ...authForm, role: "recruiter", mode: "register" }); switchTab("account"); }}>Create recruiter account</button>}</div></div> : <>
         <label htmlFor="search-skill">Skill</label>
         <input id="search-skill" value={searchSkill} maxLength={60} onChange={(e) => setSearchSkill(e.target.value)} placeholder="e.g. TypeScript, Python" />
         {errorBox("recruiter")}

@@ -1046,3 +1046,23 @@ th,td{border-bottom-color:#e8e2d4}tbody tr:hover{background:#faf7ee}.bar{backgro
 .kpi small,.lp-scores small,.lp-card-kicker,.lp-case-tag,.captain small{font-size:13px;font-weight:600}
 .footer,.lp-footer-base{font-size:13px}
 .reviewer-access summary,.access summary,.more-cases summary{text-transform:none;letter-spacing:normal;font-size:13px}
+
+/* Live-test fix: animation never leaves text washed out.
+   Entrance starts readable, waiting/queued states stay full opacity
+   with darker text, and every animation ends at opacity 1. */
+@keyframes rise{from{opacity:.65;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes card-reveal{from{opacity:.7;transform:translateY(8px)}to{opacity:1;transform:none}}
+.hero,.panel,.card,.checkers li,.captain{animation-duration:.35s}
+.checkers li{animation-delay:0s!important}
+.checkers li.waiting{opacity:1}
+.checkers li.waiting b{color:#3d454d}
+.checkers li.waiting p{color:#4b545c}
+.working-steps li.queued{opacity:1}
+.working-steps li.queued b{color:#3d454d}
+.working-steps li.queued p{color:#4b545c}
+.agent-preview-list p,.captain-preview{color:#4b545c}
+.score-note{color:#3d454d;font-size:14px;line-height:1.55;margin-top:10px}
+.next-steps,.next-steps li,.next-steps p{color:#3d454d}
+.next-steps li b{color:#171a1d}
+.captain-preview{color:#e8e2d4}
+.captain-preview b{color:#fff}

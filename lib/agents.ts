@@ -34,7 +34,7 @@ export async function integrityAgent(input: IntegrityAgentInput): Promise<LlmRes
   const deterministic = assessIntegrity({ records: input.records });
   return runStructured(IntegrityAgentOutputSchema,
     `Integrity Agent. Investigate only these deterministic signals and recommend clear, deeper_check, or human_review. ` +
-    `Suspicion is not proof. Never reject. Input: ${JSON.stringify({ deterministic, priorIntegrity: input.priorIntegrity })}. ` +
+    `Suspicion is not proof. Never reject. Few active days alone is thin evidence, not a machine pattern — empty days are not repeated activity. Input: ${JSON.stringify({ deterministic, priorIntegrity: input.priorIntegrity })}. ` +
     `Use reason codes and evidence references from supplied data.`);
 }
 

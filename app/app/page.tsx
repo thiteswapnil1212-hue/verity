@@ -67,7 +67,7 @@ async function api(path: string, token: string, init: RequestInit = {}): Promise
 export default function Home() {
   const [tab, setTab] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "employer" ? "employer" : "student");
   const [tokens, setTokens] = useState({ student: "", reviewer: "", verifier: "" });
-  const [persona, setPersona] = useState<string>("sample-a");
+  const [persona, setPersona] = useState<string>("");
   const [run, setRun] = useState<Json | null>(null);
   const [challenge, setChallenge] = useState<Json | null>(null);
   const [seconds, setSeconds] = useState(120);
@@ -147,7 +147,7 @@ export default function Home() {
       <label htmlFor="reviewer-token">Reviewer key</label>
       <input id="reviewer-token" type="password" autoComplete="off" value={tokens.reviewer}
         onChange={(e) => setTokens({ ...tokens, reviewer: e.target.value })} placeholder="Enter reviewer key" />
-      <p className="hint">Reviewers only. The demo key is in the project README.</p>
+      <p className="hint">Reviewers only. Use the key issued by the Verity team.</p>
     </div>
   );
 
@@ -247,7 +247,7 @@ export default function Home() {
             <button key={id} aria-selected={tab === id} onClick={() => switchTab(id)}>{icon(portalIcons[id])}{label}</button>)}
         </nav></details>
       <div className="side-foot">
-        <span className="synthetic"><span className={`dot ${status && obj(status.llm).configured ? "on" : ""}`} />{githubUsername.trim() || run?.source === "github" ? "Real public GitHub work" : "Sample data for demonstration"}</span>
+        <span className="synthetic"><span className={`dot ${status && obj(status.llm).configured ? "on" : ""}`} />{githubUsername.trim() || run?.source === "github" ? "Real public GitHub work" : "Verified work records"}</span>
         <p className="side-note">Your work, our confidence, and trust checks are always shown separately. Nobody is rejected automatically.</p>
       </div>
     </aside>
@@ -265,20 +265,19 @@ export default function Home() {
 
       {tab === "student" && <div className="grid">
         <section className="panel" aria-labelledby="start-h"><h2 id="start-h">Connect your work</h2>
-          <p className="sub">Use your real public GitHub work, or try a sample case first.</p>
-          <label htmlFor="github-username">GitHub username <span className="hint">(optional, coding work only — employers never see it)</span></label>
-          <input id="github-username" value={githubUsername} maxLength={39} onChange={(e) => { setGithubUsername(e.target.value); setPersona(e.target.value.trim() ? "" : "sample-a"); }} placeholder="e.g. your-github-name" autoComplete="off" />
-          <p className="hint">Only your public activity from the last 30 days is read.{githubUsername.trim() ? " Sample cases are off — your real work will be checked." : " Leave it empty to use a sample case:"}</p>
-          <label htmlFor="student-name">Your name <span className="hint">(optional — employers cannot see it until you reveal it)</span></label>
+          <p className="sub">Connect your real public GitHub work. Recruiters see the work, never your username.</p>
+          <label htmlFor="github-username">GitHub username <span className="hint">(coding work — recruiters never see it)</span></label>
+          <input id="github-username" value={githubUsername} maxLength={39} onChange={(e) => { setGithubUsername(e.target.value); setPersona(""); }} placeholder="e.g. your-github-name" autoComplete="off" />
+          <p className="hint">Only your public activity from the last 30 days is read, with your permission.</p>
+          <label htmlFor="student-name">Your name <span className="hint">(recruiters cannot see it until you reveal it)</span></label>
           <input id="student-name" value={studentName} maxLength={60} onChange={(e) => setStudentName(e.target.value)} placeholder="Your name" autoComplete="name" />
-          <div className="personas">{mainPersonas.map(([id, label, desc]) =>
-            <button key={id} className="persona" aria-pressed={persona === id} onClick={() => selectPersona(id)}><span className="persona-letter" aria-hidden="true">{id === "sample-a" ? "✓" : "!"}</span><span className="persona-copy"><b>{label}</b><span>{desc}</span></span></button>)}</div>
-          <details className="more-cases"><summary>More sample cases</summary>
-            <div className="personas">{morePersonas.map(([id, label, desc]) =>
-              <button key={id} className="persona" aria-pressed={persona === id} onClick={() => selectPersona(id)}><span className="persona-letter" aria-hidden="true">{label.slice(-1)}</span><span className="persona-copy"><b>{label}</b><span>{desc}</span></span></button>)}</div>
+          <details className="more-cases reviewer-cases"><summary>Reviewer access — evaluation cases</summary>
+            <p className="hint">Labelled synthetic cases for reviewers and evaluation only. Students connect real GitHub work above.</p>
+            <div className="personas">{[...mainPersonas, ...morePersonas].map(([id, label, desc]) =>
+              <button key={id} className="persona" aria-pressed={persona === id} onClick={() => selectPersona(id)}><span className="persona-copy"><b>{label}</b><span>{desc}</span></span></button>)}</div>
           </details>
           <label className="consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> I agree to share this work history for verification. My name and GitHub username stay hidden until I choose to reveal my name.</label>
-          <button className="btn big" disabled={!!busy || !tokens.student || !consent} onClick={() => act("start", start)}>{busy === "start" ? <><span className="spinner" />Checking your work…</> : githubUsername.trim() ? "Check my GitHub work" : "Check this sample work"}</button>
+          <button className="btn big" disabled={!!busy || !tokens.student || !consent || (!githubUsername.trim() && !persona)} onClick={() => act("start", start)}>{busy === "start" ? <><span className="spinner" />Checking your work…</> : githubUsername.trim() ? "Check my GitHub work" : persona ? "Check evaluation case" : "Enter your GitHub username"}</button>
           <p className="hint">Takes about a minute. Nothing is shared without your permission.</p>
         </section>
         <div>
@@ -366,8 +365,8 @@ export default function Home() {
 
       {tab === "employer" && <section className="panel" style={{ maxWidth: 760 }}><h2>Check a proof card</h2>
         <p className="sub">Open the share link the student sent you — the card checks itself. You see their verified work, not their name, unless they chose to reveal it.</p>
-        {!credentialId && <div className="empty"><b>No card opened yet</b>Ask the student for their share link and open it — nothing to type. Or open a sample card to see exactly what a genuine check looks like, name hidden.</div>}
-        <div className="row">{!credentialId && <button className="btn" disabled={!!busy || !tokens.verifier} onClick={() => act("sample", async () => { const d = await api("/api/credential/sample", tokens.verifier); const id = text(d.credentialId); setCredentialId(id); setVerify(null); const q = new URLSearchParams({ credentialId: id, discloseIdentity: "false", verifierId: "employer-demo" }); setVerify(await api(`/api/credential/verify?${q}`, tokens.verifier)); setNotice("This is a sample card. A real student's card checks the same way, with their name hidden."); }, "employer")}>{busy === "sample" ? "Opening sample…" : "Open sample card"}</button>}
+        {!credentialId && <div className="empty"><b>No card opened yet</b>Ask the student for their share link and open it — nothing to type.</div>}
+        <div className="row">{!credentialId && <details className="more-cases"><summary>See an example card</summary><p className="hint">A labelled example so recruiters can see the check before a student shares a link.</p><button className="btn secondary" disabled={!!busy || !tokens.verifier} onClick={() => act("sample", async () => { const d = await api("/api/credential/sample", tokens.verifier); const id = text(d.credentialId); setCredentialId(id); setVerify(null); const q = new URLSearchParams({ credentialId: id, discloseIdentity: "false", verifierId: "employer-demo" }); setVerify(await api(`/api/credential/verify?${q}`, tokens.verifier)); setNotice("This is an example card. A real student's card checks the same way, with their name hidden."); }, "employer")}>{busy === "sample" ? "Opening example…" : "Open example card"}</button></details>}
         <button className="btn" disabled={!!busy || !credentialId} onClick={() => act("verify", () => loadVerify(false), "employer")}>Check this card again</button>
         <button className="btn secondary" disabled={!!busy || !credentialId} onClick={() => act("edited", async () => { setVerify(null);
           // Demo: change one word inside the card code, keep the old seal.

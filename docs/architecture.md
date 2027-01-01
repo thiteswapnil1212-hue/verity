@@ -54,5 +54,9 @@ on Vercel.
 
 ## Production gaps
 
-Real accounts/auth, asymmetric public-key verification, real Rings
-integration per sponsor documentation, retention/deletion policy.
+Email verification, password reset, asymmetric public-key verification,
+retention/deletion policy, and more work-record sources. GitHub public
+activity (last 90 days, consent-based) is the work-record source today;
+Rings records were not provided and no Rings API is claimed. If Rings
+records become available, only the source changes — agents, Captain,
+proof card and blind flow stay the same.

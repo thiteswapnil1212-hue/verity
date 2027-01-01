@@ -14,17 +14,28 @@ Landing at `/`, the app at `/app` (employer view at `/app?tab=employer`).
 
 ## Status
 
-Complete working prototype, deployed on Vercel with PostgreSQL (Neon)
-persistence. Landing page, student verification, employer blind verify,
-reviewer queue and evaluation metrics are live and tested (37 tests).
-Synthetic data only, clearly labelled; no real personal data. Work records
-are simulated Rings-style activity; no Rings API is invented or claimed —
-real integration follows sponsor documentation.
+Working product, deployed on Vercel with PostgreSQL (Neon) persistence.
+Landing page, student and recruiter accounts, GitHub work verification,
+blind recruiter search, proof-card sharing, reviewer queue and evaluation
+metrics are live.
+
+**Work-record source: GitHub.** Rings records were not provided to the
+team, so Verity does not claim a Rings integration or invent a Rings API.
+Students consent to Verity reading their public GitHub activity from the
+last 90 days; that day-by-day record is what the agents check. If Rings
+records become available later, only the record source changes — the same
+agents, Captain, proof card and blind recruiter flow check that record.
+Labelled synthetic cases remain only for reviewer evaluation and detector
+measurement; they are not the student product path.
 
 ## How it works
 
-1. The student consents, then shares a work history (sample histories A–F
-   in the demo; neutral IDs, a fresh 30-day window ending today).
+1. The student creates an account, enters their GitHub username and
+   consents. Verity reads only public GitHub activity from the last
+   90 days (pushes, pull requests, issues and reviews) through GitHub's
+   REST API and maps it to day-by-day evidence. Hours are unknown on
+   GitHub and stay 0 rather than being invented. The username and repo
+   names never reach recruiters.
 2. A LangGraph Captain routes by state — evidence, integrity, live
    challenge, assessment, human review — with conditional routing and
    bounded retries. Evidence, Integrity and Assessment agents reason with
@@ -80,16 +91,18 @@ Environment variables (server-side only): `GROQ_API_KEY`, `LLM_BASE_URL`,
 `LLM_MODEL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VERITY_SIGNING_SECRET`
 (at least 32 characters), `VERITY_REVIEWER_TOKEN`, and optionally
 `DATABASE_URL` (schema is created idempotently on first use).
-Student and employer demo sessions are issued automatically by the
-server; only the reviewer role needs its key.
+Students and recruiters use real accounts (email + hashed password,
+secure cookie sessions in Neon); only the reviewer role needs its key.
 
 ## Demo flow
 
-Open the landing page, start verification, tick consent, pick a sample
-history. Sample A is genuine (challenge, then proof card); sample C is
-automated activity (human review). Verify the card as an employer, try
-editing it, reveal the name, revoke it. Review queue and metrics are
-under Demo tools (reviewer key required).
+Open the landing page, create a student account, enter a GitHub username,
+tick consent and check the work. The three agents speak live, the Captain
+routes to a live question, proof card or human review, and the card can be
+shared by link. A recruiter account searches verified students by skill
+with names hidden, shortlists, and requests a name the student may approve
+or deny. Labelled synthetic evaluation cases, the review queue and metrics
+sit behind reviewer access.
 
 API: `POST /api/verification/start` (consent required),
 `POST /api/challenge/submit`, `GET /api/credential/verify`,
@@ -106,11 +119,14 @@ Real student and recruiter accounts (email + hashed password, secure
 cookie sessions in Neon) hold persistent profiles, proof cards,
 blind skill search, shortlists and student-approved name reveal.
 Production still needs email verification, password reset, asymmetric
-public-key verification, and more work-tool connections
-(Rings per sponsor docs). Token payloads are readable, not encrypted, so
-identity travels only in its own student-held claim.
+public-key verification, and more work-record sources beyond GitHub
+(Rings records were not provided; no Rings API is claimed). GitHub covers
+coding work only and only public activity is visible, so a student whose
+real work is private or off GitHub will look thinner than they are.
+Token payloads are readable, not encrypted, so identity travels only in
+its own student-held claim.
 
 
 
 
-GitHub note: students enter their GitHub username and Verity checks the public work directly. Account ownership is not separately verified; this is a known limitation.
+GitHub note: students enter their GitHub username and Verity checks the public work directly — there is no ownership-code step. Account ownership of the username is therefore not separately verified; this is a known limitation, stated on the student screen.

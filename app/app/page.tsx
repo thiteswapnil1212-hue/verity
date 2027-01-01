@@ -243,7 +243,7 @@ export default function Home() {
     <aside className="sidebar">
       <a className="brand brand-link" href="/" aria-label="Verity home">
         <div className="brand-mark" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 64 64"><path d="M32 6l19 6.5V30c0 13-8 22.3-19 27C21 52.3 13 43 13 30V12.5z" fill="none" stroke="#c8d0d8" strokeWidth="4"/><path d="M21.5 32.5l7.5 7.5L44 24.5" fill="none" stroke="#a3e635" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
-        <div><div className="brand-name">Verity</div><div className="brand-tag">PROOF OVER PROFILES</div></div>
+        <div className="brand-name">Verity</div>
       </a>
       <div className="side-label">Menu</div>
       <nav className="tabs" aria-label="Main">
@@ -262,7 +262,7 @@ export default function Home() {
     </aside>
     <div className="main">
     <main className="wrap">
-      {tab === "student" && <section className="hero"><p className="eyebrow"><span className="eyebrow-line" />Verified skill records</p>
+      {tab === "student" && <section className="hero">
         <h1>Check the work. Get <em>proof.</em></h1>
         <p>Three AI agents check 90 days of real work. The Captain decides — proof card or fair human review, never an auto-rejection.</p>
         <ol className="steps" aria-label="How it works">

@@ -71,3 +71,52 @@ test("optional GitHub token is sent only when configured", () => {
   assert.equal("authorization" in gitHubHeaders(""), false);
   assert.equal("authorization" in gitHubHeaders("   "), false);
 });
+
+test("12 work parameters carry evidence and reasons, no repo names", async () => {
+  const { mapGitHubDetail } = await import("../lib/github.ts");
+  const { calculateWorkParameters, scoreReasons } = await import("../lib/parameters.ts");
+  const asOf = new Date("2027-01-01T12:00:00.000Z");
+  const { records } = mapGitHubEvents([
+    { type: "PushEvent", created_at: "2026-12-30T10:00:00Z", repo: { name: "someone/secret-repo" }, payload: { size: 5 } },
+    { type: "PushEvent", created_at: "2027-01-01T18:00:00Z", repo: { name: "someone/secret-repo" }, payload: { size: 3 } },
+  ], "TypeScript programming", asOf);
+  const detail = mapGitHubDetail({
+    events: [], records,
+    repos: [{ name: "secret-repo", language: "TypeScript", fork: false, pushedAt: "2027-01-01", hasReadme: true, hasTests: false, checked: true }],
+    commits: [{ message: "fix login crash when token expires", date: "2027-01-01" }, { message: "update", date: "2026-12-30" }],
+    externalPrs: 1,
+  });
+  const params = calculateWorkParameters(records, detail);
+  assert.equal(params.length, 12);
+  assert.ok(params.every((p) => p.score >= 0 && p.score <= 1 && p.evidence.length > 5 && p.reason.length > 5));
+  assert.ok(!JSON.stringify(params).includes("secret-repo"));
+  const reasons = scoreReasons(params, 2, 0.85);
+  assert.ok(reasons[0].includes("only 2 active days"));
+});
+
+test("viva rubric rewards substance and project detail", async () => {
+  const { deterministicVivaScore } = await import("../lib/viva.ts");
+  const seeds = { project: "verity", language: "TypeScript", recentWork: ["fix login crash"] };
+  const strong = deterministicVivaScore([
+    { question: "q", answer: "Verity checks GitHub work because recruiters cannot trust a resume. When a user shares a card, the data is verified and the name stays hidden until the student approves it for the user." },
+  ], seeds);
+  const weak = deterministicVivaScore([{ question: "q", answer: "good project" }], seeds);
+  assert.ok(strong > 0.7, `strong=${strong}`);
+  assert.ok(weak < 0.3, `weak=${weak}`);
+});
+
+test("card parameters are sealed: editing one breaks verification", async () => {
+  process.env.VERITY_SIGNING_SECRET = "test-signing-secret-at-least-32-chars-long";
+  const { issueCredential, verifyCredential } = await import("../lib/credential.ts");
+  const card = await issueCredential({
+    issuer: "Verity", pseudonymousSubject: "s1", skill: "TypeScript programming",
+    evidencePeriod: { start: "2026-10-04", end: "2027-01-01" }, workScore: 0.78,
+    confidence: { score: 0.85, band: "high", factors: ["server_computed"] },
+    integrityStatus: "low", expiresAt: "2028-01-01T00:00:00.000Z",
+    parameters: [{ label: "Steady work", score: 0.4, evidence: "5 active days in 90.", reason: "Thin record." }],
+    scoreReasons: ["Trust is 85% because only 5 active days were visible."],
+  });
+  assert.equal((await verifyCredential(card, new Date())).valid, true);
+  const edited = { ...card, parameters: [{ ...card.parameters[0], score: 0.99 }] };
+  assert.equal((await verifyCredential(edited, new Date())).valid, false);
+});

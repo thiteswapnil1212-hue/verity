@@ -20,19 +20,35 @@ const STAGES = [
   "how they would make one small change the examiner names",
 ] as const;
 
+function evidencePack(seeds: VivaSeeds): string {
+  return JSON.stringify({
+    project: seeds.project, language: seeds.language,
+    repos: seeds.repos, recentCommits: seeds.recentWork, pullRequests: seeds.pullRequests,
+  });
+}
+
 export function firstVivaQuestion(seeds: VivaSeeds): string {
-  const recent = seeds.recentWork[0] ? ` Your recent work mentions "${seeds.recentWork[0]}".` : "";
-  return `Tell us about your project ${seeds.project} (${seeds.language}).${recent} What does it do, and who is it for? Answer in your own words, 2-3 lines.`;
+  const recent = seeds.recentWork[0] ? ` Your recent commit says "${seeds.recentWork[0]}".` : "";
+  const pr = seeds.pullRequests[0] ? ` You also opened a pull request: "${seeds.pullRequests[0]}".` : "";
+  return `Tell us about your project ${seeds.project} (${seeds.language}).${recent}${pr} What does it do, and who is it for? Answer in your own words, 2-3 lines.`;
 }
 
 function templateQuestion(stage: number, seeds: VivaSeeds, previousAnswer: string): string {
   const project = seeds.project;
+  const commit = seeds.recentWork[stage] ?? seeds.recentWork[0];
+  const otherRepo = seeds.repos.find((r) => r.name !== project);
   switch (stage) {
-    case 1: return `Why did you build ${project} this way? Name one choice you made and why.`;
-    case 2: return `What broke while you were working on ${project}, and how did you fix it?`;
-    case 3: return `What is one limitation of ${project} today — something it does not do well yet?`;
-    case 4: return `If a user asked for one small new feature in ${project} tomorrow, how would you add it without breaking what works?`;
-    default: return `Explain one part of ${project} you are proud of, in simple words. ${previousAnswer ? "" : ""}`.trim();
+    case 1: return commit
+      ? `Your commit "${commit}" — why did you make that change in ${project}, and what choice did you make there?`
+      : `Why did you build ${project} this way? Name one choice you made and why.`;
+    case 2: return `What broke while you were working on ${project}, and how did you fix it? Name the actual error or problem.`;
+    case 3: return otherRepo
+      ? `How is ${otherRepo.name} (${otherRepo.language}) different from ${project}, and what is one limitation of ${project} today?`
+      : `What is one limitation of ${project} today — something it does not do well yet?`;
+    case 4: return seeds.pullRequests[0]
+      ? `Your pull request "${seeds.pullRequests[0]}" — if a reviewer asked for one change there, how would you make it without breaking what works?`
+      : `If a user asked for one small new feature in ${project} tomorrow, how would you add it without breaking what works?`;
+    default: return `Explain one part of ${project} you are proud of, in simple words.`;
   }
 }
 
@@ -45,10 +61,11 @@ export async function nextVivaQuestion(
 ): Promise<{ question: string; source: "ai" | "rules"; model?: string }> {
   const fallback = templateQuestion(stage, seeds, turns.at(-1)?.answer ?? "");
   const result = await runStructured(NextQuestionSchema,
-    `You are Agent 3 running a short viva about the student's own project "${seeds.project}" (${seeds.language}). ` +
-    `Recent work: ${JSON.stringify(seeds.recentWork)}. Previous turns: ${JSON.stringify(turns)}. ` +
-    `Ask ONE short follow-up question (max 2 lines) about ${STAGES[stage] ?? STAGES[4]}, building on their last answer. ` +
-    `Plain English, no jargon dump, answerable in 2-3 lines by the person who really built it.`);
+    `You are Agent 3 running a short viva about the student's own work. Evidence pack (actual repos, commits, pull requests): ${evidencePack(seeds)}. ` +
+    `Previous turns: ${JSON.stringify(turns)}. ` +
+    `Ask ONE short follow-up question (max 2 lines) about ${STAGES[stage] ?? STAGES[4]}, building on their last answer and citing one real item from the evidence pack by name. ` +
+    `Evidence-grounded only: never invent a repo, commit or PR. If the evidence pack has nothing for this stage, ask about the project generally and do not pretend otherwise. ` +
+    `Using AI tools is not a weakness and must not be treated as one. Plain English, answerable in 2-3 lines by the person who really built it.`);
   if (result.status === "unavailable") return { question: fallback, source: "rules" };
   return { question: result.value.question, source: "ai", model: result.model };
 }
@@ -83,10 +100,12 @@ export async function assessViva(
 ): Promise<{ score: number; rationale: string; source: "ai" | "rules"; model?: string }> {
   const deterministic = deterministicVivaScore(turns, seeds);
   const result = await runStructured(VivaAssessmentSchema,
-    `You are Agent 3 (Assessment). The student answered 5 viva questions about their own project "${seeds.project}" (${seeds.language}). ` +
-    `Recent work: ${JSON.stringify(seeds.recentWork)}. Turns: ${JSON.stringify(turns)}. ` +
-    `Score 0..1 how well the answers prove this person really built and understands the project. ` +
-    `Specific, concrete answers score high; vague or generic answers score low. AI use is not fraud — judge understanding only.`);
+    `You are Agent 3 (Assessment). The student answered exactly 5 viva questions about their own work. ` +
+    `Evidence pack (actual repos, commits, pull requests): ${evidencePack(seeds)}. Turns: ${JSON.stringify(turns)}. ` +
+    `Score 0..1 how well the answers prove this person really built and understands the project, grounded in the evidence pack. ` +
+    `Specific answers that match real commits/PRs score high; vague or generic answers score low. ` +
+    `Anything not in the evidence pack or answers is NOT OBSERVED — say so in the rationale instead of guessing. ` +
+    `Using AI tools is not a weakness, not fraud, and must not lower the score — judge understanding only. Never label the student.`);
   if (result.status === "unavailable") {
     return { score: deterministic, rationale: "Built-in rules scored answer substance and project detail; no AI model was available.", source: "rules" };
   }

@@ -2,10 +2,11 @@ import { apiState, auth, errorResponse, json, makeReviewCaseToken, rateLimit, re
 import { ChallengeSubmitSchema } from "../../../../lib/api.ts";
 import { CHALLENGE_VARIANT_IDS, evaluateChallengeAttempt, evaluateChallengeSubmission, visibleChallenge } from "../../../../lib/challenge.ts";
 import { resumeVerification, runVerification } from "../../../../lib/graph.ts";
-import { encodeCredentialToken, issueCredential, signStatelessToken, verifyStatelessToken } from "../../../../lib/credential.ts";
+import { signStatelessToken, verifyStatelessToken } from "../../../../lib/credential.ts";
+import { issueProofCard } from "../../../../lib/finish.ts";
 import { SYNTHETIC_PERSONAS } from "../../../../lib/data.ts";
 import { calculateMetrics } from "../../../../lib/metrics.ts";
-import { consumeTokenDb, recordAudit, recordCredential, recordReviewCase, recordVerification } from "../../../../lib/db.ts";
+import { consumeTokenDb, recordAudit, recordReviewCase, recordVerification } from "../../../../lib/db.ts";
 import { createHash } from "node:crypto";
 import { accountFromRequest } from "../../../../lib/auth.ts";
 export const maxDuration = 60;
@@ -107,17 +108,16 @@ export async function POST(request: Request): Promise<Response> {
     row.outcome = resumed.outcome ?? "human_review";
     let credential: Record<string, unknown> | undefined;
     if (resumed.outcome === "issue" || resumed.outcome === "issue_with_limitations") {
-      const issued = await issueCredential({ issuer: "Verity", pseudonymousSubject: row.subject, skill: carry?.skill ?? persona?.skill ?? "Python programming", evidencePeriod: { start: carry?.periodStart ?? persona?.records[0]?.date ?? new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10), end: persona?.records.at(-1)?.date ?? new Date().toISOString().slice(0, 10) }, workScore: metrics?.skillEvidence.aggregateScore ?? null, confidence: { score: resumed.evidenceConfidence ?? 0.5, band: (resumed.evidenceConfidence ?? 0.5) >= 0.75 ? "high" : (resumed.evidenceConfidence ?? 0.5) >= 0.4 ? "moderate" : "low", factors: ["server_computed"] }, integrityStatus: resumed.integrityRisk ?? "unknown", expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString() });
-      apiState.credentials.set(issued.id, issued);
-      apiState.credentialOwners.set(issued.id, subject);
-      apiState.identities.set(issued.pseudonymousSubject, { pseudonymousSubject: issued.pseudonymousSubject, displayName: row.displayName });
-      // Self-contained signed credential token: any instance can verify it.
-      // Identity is a separate signed claim held by the student only.
-      const identityToken = await signStatelessToken({ kind: "identity_claim", expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString(), pseudonymousSubject: issued.pseudonymousSubject, displayName: row.displayName, owner: subject, credentialId: issued.id });
-      const shareToken = await encodeCredentialToken(issued);
-      await recordCredential(issued, subject, row.displayName, shareToken);
-      credential = { id: shareToken, credentialId: issued.id, signature: issued.signature, identityToken, skill: issued.skill, workScore: issued.workScore ?? null, evidencePeriod: issued.evidencePeriod, confidence: issued.confidence, integrityStatus: issued.integrityStatus, issuedAt: issued.issuedAt, expiresAt: issued.expiresAt, issuer: issued.issuer };
-      row.credentialId = issued.id;
+      credential = await issueProofCard({
+        subject, displayName: row.displayName,
+        skill: carry?.skill ?? persona?.skill ?? "Python programming",
+        periodStart: carry?.periodStart ?? persona?.records[0]?.date ?? new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10),
+        periodEnd: persona?.records.at(-1)?.date ?? new Date().toISOString().slice(0, 10),
+        workScore: metrics?.skillEvidence.aggregateScore ?? null,
+        confidenceScore: resumed.evidenceConfidence ?? 0.5,
+        integrityRisk: resumed.integrityRisk ?? "unknown",
+      });
+      row.credentialId = String(credential.credentialId);
     }
     await recordVerification({ id: row.id, subject: row.subject, personaId: row.persona, displayName: row.displayName, outcome: row.outcome, reasons: row.reasons, evidenceReferences: row.evidenceReferences, trace: row.trace, ...(row.credentialId ? { credentialId: row.credentialId } : {}) });
     if (row.outcome === "human_review") {

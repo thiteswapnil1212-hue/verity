@@ -7,7 +7,7 @@ const Logo = () => (
 const timeline = [22,34,28,46,38,52,44,60,48,66,54,72,58,80,64,76,68,88,72,84,78,92,82,96,86,90,98,88,94,100];
 
 const steps = [
-  ["1", "Share your work", "You choose what to share. We never ask for your password."],
+  ["1", "Connect your GitHub work", "Enter your GitHub username and give permission. We read only public activity from the last 90 days — never your password."],
   ["2", "Do one quick check", "One live question about your work. It shows the work is really yours."],
   ["3", "Get your proof card", "Share it with any recruiter. They can check it in under a minute."],
 ] as const;
@@ -16,7 +16,7 @@ const faqs = [
   ["Is this an AI detector?", "No. We do not catch AI. Using AI is not cheating here. We prove you did the work and understand it."],
   ["Will employers see my name and college?", "Not at first. They see your work first. You share your name only if you want to."],
   ["What if I study irregularly?", "That is fine. It does not lower your skill. If we are unsure, a person reviews your case. Nobody is rejected automatically."],
-  ["What work can I connect?", "Your public GitHub work today. You give permission first, and employers never see your username."],
+  ["What work can I connect?", "Your public GitHub work today — it is Verity's work-record source. You give permission first, and employers never see your username. Rings records were not provided to us; if they become available, the same agents and proof card will check that record instead."],
 ] as const;
 
 export default function Landing() {
@@ -39,7 +39,7 @@ export default function Landing() {
           <div className="lp-hero-copy">
             
             <h1>Is that résumé<br />telling the truth?</h1>
-            <p className="lp-lede">Verity checks 30 days of real work, asks one live question, and gives a proof card a recruiter can trust — without seeing the name first.</p>
+            <p className="lp-lede">Verity checks 90 days of real GitHub work, asks one live question, and gives a proof card a recruiter can trust — without seeing the name first.</p>
             <div className="lp-actions">
               <a className="lp-cta big" href="/app?tab=account">Check the work</a>
             </div>
@@ -54,13 +54,13 @@ export default function Landing() {
             <figcaption className="lp-window-bar"><i /><i /><i /><span>verity — proof card</span><em>example · name hidden</em></figcaption>
             <div className="lp-window-body">
               <div className="lp-window-head">
-                <div><small>Python programming</small><strong>30 days of work</strong></div>
+                <div><small>Python programming</small><strong>90 days of GitHub work</strong></div>
                 <span className="lp-verdict">Proof card issued</span>
               </div>
               <div className="lp-timeline" aria-hidden="true">
                 {timeline.map((h, i) => <i key={i} style={{ height: `${h}%` }} className={i % 5 === 4 ? "dim" : ""} />)}
               </div>
-              <div className="lp-axis"><span>Day 1</span><span>Practice, tasks, mistakes fixed</span><span>Day 30</span></div>
+              <div className="lp-axis"><span>Day 1</span><span>Practice, tasks, mistakes fixed</span><span>Day 90</span></div>
               <div className="lp-scores">
                 <div><small>Your work</small><strong>83%</strong><span>How well you did</span></div>
                 <div><small>Confidence</small><strong>88%</strong><span>How much we checked</span></div>
@@ -107,7 +107,7 @@ export default function Landing() {
             <p className="lp-big light">You see the skill. You see how much work was checked. You see if anything looks fake. The summary is in English and Hindi. Checking a card takes under a minute.</p>
             <div className="lp-sees">
               <div><strong>Skill</strong><span>Python programming — 83%</span></div>
-              <div><strong>Work period</strong><span>30 days of practice</span></div>
+              <div><strong>Work period</strong><span>90 days of public GitHub work</span></div>
               <div><strong>Name</strong><span>Hidden, until the student shares it</span></div>
             </div>
             <a className="lp-cta big" href="/app?tab=employer">Verify a card</a>

@@ -1038,3 +1038,11 @@ th,td{border-bottom-color:#e8e2d4}tbody tr:hover{background:#faf7ee}.bar{backgro
 .agent-preview-list li>span{background:#171a1d;border-color:#171a1d;color:#c4e88a}
 .agent-preview-list b{color:#171a1d}
 .agent-preview-list p{color:#5d666e}
+
+/* Plain labels: no mono uppercase eyebrows */
+.eyebrow,.lp-eyebrow,.hero .eyebrow,.side-label,.brand-tag,.kpi small,.captain small,.agent-source,.work-state,.synthetic,.lp-card-kicker,.lp-case-tag,.lp-window-head small,.lp-scores small,.lp-table thead th,.footer,.lp-footer,.lp-footer-base{font-family:inherit;text-transform:none;letter-spacing:normal}
+.side-label{font-size:13px;font-weight:600;color:#5d666e}
+.synthetic{font-size:13px}
+.kpi small,.lp-scores small,.lp-card-kicker,.lp-case-tag,.captain small{font-size:13px;font-weight:600}
+.footer,.lp-footer-base{font-size:13px}
+.reviewer-access summary,.access summary,.more-cases summary{text-transform:none;letter-spacing:normal;font-size:13px}

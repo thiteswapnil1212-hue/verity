@@ -79,7 +79,7 @@ export async function seedDemoCredential(): Promise<Credential | undefined> {
   const credential = await signCredential({ id: "demo-credential-v1", issuer: "Verity", pseudonymousSubject: "subject-genuine-demo", skill: "Python programming", workScore: 0.83, evidencePeriod: { start: new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10), end: new Date().toISOString().slice(0, 10) }, confidence: { score: 0.8, band: "high", factors: ["synthetic_demo"] }, integrityStatus: "low", issuedAt: new Date().toISOString(), expiresAt: "2030-01-01T00:00:00.000Z", version: "demo-v1" });
   apiState.credentials.set(credential.id, credential);
   apiState.credentialOwners.set(credential.id, "student-demo");
-  apiState.identities.set(credential.pseudonymousSubject, { pseudonymousSubject: credential.pseudonymousSubject, displayName: "Aarav Sharma (sample)" });
+  apiState.identities.set(credential.pseudonymousSubject, { pseudonymousSubject: credential.pseudonymousSubject, displayName: "Sample student (example)" });
   return credential;
 }
 

@@ -3,6 +3,7 @@ import "server-only";
 import { Pool } from "pg";
 import type { Credential } from "./contracts.ts";
 import { filterProfiles, levelForScore, strongestProbe, type FindProfile } from "./find-students.ts";
+import { toPgVectorLiteral, vectorColumnForDims, VECTOR_SCHEMA_SQL, vectorSearchSql } from "./vector-store.ts";
 
 // PostgreSQL persistence (Neon on Vercel, or any Postgres via DATABASE_URL).
 //
@@ -17,6 +18,7 @@ const runtime = globalThis as typeof globalThis & {
   process?: { env?: Record<string, string | undefined> };
   __verityPool?: Pool;
   __veritySchemaReady?: Promise<boolean>;
+  __verityVectorReady?: Promise<boolean>;
 };
 
 export function isDatabaseConfigured(): boolean {
@@ -151,6 +153,26 @@ export function ensureSchema(): Promise<boolean> {
       return false;
     });
   return runtime.__veritySchemaReady;
+}
+
+/** Best-effort pgvector setup (Phase 2), separate from the main schema:
+ *  when the extension cannot be created this resolves false and RAG
+ *  retrieval stays on the JSONB embedding + in-memory scoring. Never
+ *  blocks or breaks a request. */
+export function ensureVectorSchema(): Promise<boolean> {
+  const db = pool();
+  if (!db) return Promise.resolve(false);
+  runtime.__verityVectorReady ??= (async () => {
+    if (!(await ensureSchema())) return false;
+    try {
+      await db.query(VECTOR_SCHEMA_SQL);
+      return true;
+    } catch (error) {
+      console.error("pgvector schema setup failed; JSONB retrieval fallback stays on", error);
+      return false;
+    }
+  })();
+  return runtime.__verityVectorReady;
 }
 
 async function run(sql: string, params: unknown[]): Promise<boolean> {
@@ -512,6 +534,9 @@ export async function saveRagChunks(verificationId: string, chunks: readonly Rag
   if (chunks.length === 0) return false;
   const db = pool();
   if (!db || !(await ensureSchema())) return false;
+  // pgvector columns are written alongside the JSONB embedding when the
+  // extension is available; JSONB stays the source of truth either way.
+  const vectorReady = await ensureVectorSchema();
   const client = await db.connect().catch(() => undefined);
   if (!client) return false;
   try {
@@ -519,19 +544,25 @@ export async function saveRagChunks(verificationId: string, chunks: readonly Rag
     await client.query("DELETE FROM rag_chunks WHERE expires_at <= now()");
     const values: string[] = [];
     const params: unknown[] = [];
+    const perRow = vectorReady ? 11 : 9;
     chunks.forEach((chunk, i) => {
-      const base = i * 9;
-      values.push(`($${base + 1},$${base + 2},$${base + 3},$${base + 4},$${base + 5},$${base + 6},$${base + 7},$${base + 8},$${base + 9}, now() + interval '${RAG_RETENTION_DAYS} days')`);
+      const base = i * perRow;
+      const literal = vectorReady ? toPgVectorLiteral(chunk.embedding) : undefined;
+      const column = vectorReady ? vectorColumnForDims(chunk.embedding.length) : undefined;
+      values.push(vectorReady
+        ? `($${base + 1},$${base + 2},$${base + 3},$${base + 4},$${base + 5},$${base + 6},$${base + 7},$${base + 8},$${base + 9}, now() + interval '${RAG_RETENTION_DAYS} days', $${base + 10}::vector(256), $${base + 11}::vector(768))`
+        : `($${base + 1},$${base + 2},$${base + 3},$${base + 4},$${base + 5},$${base + 6},$${base + 7},$${base + 8},$${base + 9}, now() + interval '${RAG_RETENTION_DAYS} days')`);
       params.push(verificationId, chunk.id, chunk.kind, chunk.repo, chunk.path ?? null, chunk.title, chunk.text, JSON.stringify(chunk.embedding), embeddingSource);
+      if (vectorReady) params.push(column === "embedding_256" ? literal ?? null : null, column === "embedding_768" ? literal ?? null : null);
     });
     await client.query(
-      `INSERT INTO rag_chunks (verification_id, chunk_id, kind, repo, path, title, text, embedding, embedding_source, expires_at)
+      `INSERT INTO rag_chunks (verification_id, chunk_id, kind, repo, path, title, text, embedding, embedding_source, expires_at${vectorReady ? ", embedding_256, embedding_768" : ""})
        VALUES ${values.join(",")}
        ON CONFLICT (verification_id, chunk_id) DO UPDATE SET
          kind = EXCLUDED.kind, repo = EXCLUDED.repo, path = EXCLUDED.path,
          title = EXCLUDED.title, text = EXCLUDED.text,
          embedding = EXCLUDED.embedding, embedding_source = EXCLUDED.embedding_source,
-         expires_at = EXCLUDED.expires_at`,
+         expires_at = EXCLUDED.expires_at${vectorReady ? ",\n         embedding_256 = EXCLUDED.embedding_256, embedding_768 = EXCLUDED.embedding_768" : ""}`,
       params);
     await client.query("COMMIT");
     return true;
@@ -556,4 +587,43 @@ export async function loadRagChunks(verificationId: string): Promise<{ chunks: R
       ...(r.path ? { path: r.path } : {}), title: r.title, text: r.text,
       embedding: Array.isArray(r.embedding) ? r.embedding.map(Number) : [] })),
   };
+}
+
+/** Which embedding source/size a verification's stored chunks use, so
+ *  the query can be embedded the same way before vector search. */
+export async function ragVectorInfo(verificationId: string): Promise<{ embeddingSource: string; dims: number; chunks: number } | undefined> {
+  const rows = await query<{ embedding_source: string; dims: number; chunks: string }>(
+    `SELECT embedding_source, jsonb_array_length(embedding) AS dims, count(*) AS chunks
+       FROM rag_chunks
+      WHERE verification_id = $1 AND expires_at > now() AND jsonb_typeof(embedding) = 'array'
+      GROUP BY embedding_source, dims ORDER BY count(*) DESC LIMIT 1`, [verificationId]);
+  const row = rows?.[0];
+  return row ? { embeddingSource: row.embedding_source, dims: Number(row.dims), chunks: Number(row.chunks) } : undefined;
+}
+
+export type RagVectorCandidate = RagChunkRow & { vectorScore: number };
+
+/** pgvector nearest-neighbour candidates for one verification.
+ *  Undefined means "vector store unavailable" (no database, extension
+ *  missing, unsupported dimension, or query failure) and the caller
+ *  must fall back to loadRagChunks + in-memory retrieval — an empty
+ *  array means the search ran and genuinely found nothing. */
+export async function searchRagChunksByVector(
+  verificationId: string,
+  queryEmbedding: readonly number[],
+  embeddingSource: string,
+  candidateLimit = 24,
+): Promise<RagVectorCandidate[] | undefined> {
+  const literal = toPgVectorLiteral(queryEmbedding);
+  const sql = vectorSearchSql(queryEmbedding.length);
+  if (!literal || !sql) return undefined;
+  if (!(await ensureVectorSchema())) return undefined;
+  const limit = Math.min(Math.max(Math.trunc(candidateLimit) || 24, 1), 100);
+  const rows = await query<{ chunk_id: string; kind: string; repo: string; path: string | null; title: string; text: string; embedding: number[]; vector_score: number }>(
+    sql, [verificationId, literal, embeddingSource, limit]);
+  if (!rows) return undefined;
+  return rows.map((r) => ({ id: r.chunk_id, docId: r.chunk_id.split("#")[0], kind: r.kind, repo: r.repo,
+    ...(r.path ? { path: r.path } : {}), title: r.title, text: r.text,
+    embedding: Array.isArray(r.embedding) ? r.embedding.map(Number) : [],
+    vectorScore: Number(r.vector_score) }));
 }

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { ShieldCheck, UserCheck, Languages, FileSearch, ScanSearch, MessagesSquare, Route } from "lucide-react";
 const Logo = () => (
   <span className="lp-logo" aria-hidden="true">
     <svg width="24" height="24" viewBox="0 0 64 64"><path d="M32 6l19 6.5V30c0 13-8 22.3-19 27C21 52.3 13 43 13 30V12.5z" fill="none" stroke="#c8d0d8" strokeWidth="4" /><path d="M21.5 32.5l7.5 7.5L44 24.5" fill="none" stroke="#a3e635" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -52,15 +53,15 @@ export default function Landing() {
               <a className="lp-cta big" href={ctaHref}>{heroLabel}</a>
             </div>
             <ul className="lp-hero-points">
-              <li>No password sharing</li>
-              <li>Never auto-rejected</li>
-              <li>English + Hindi summary</li>
+              <li className="flex items-center gap-2"><ShieldCheck size={16} aria-hidden />No password sharing</li>
+              <li className="flex items-center gap-2"><UserCheck size={16} aria-hidden />Never auto-rejected</li>
+              <li className="flex items-center gap-2"><Languages size={16} aria-hidden />English + Hindi summary</li>
             </ul>
             <div className="lp-hero-info">
-              <div><b>Agent 1 · Evidence</b><span>Is 90 days of work enough to check?</span></div>
-              <div><b>Agent 2 · Integrity</b><span>Copied or machine-made pattern?</span></div>
-              <div><b>Agent 3 · Assessment</b><span>5 questions on your own project.</span></div>
-              <div><b>Captain decides</b><span>Proof card, more questions, or human review.</span></div>
+              <div><b className="flex items-center gap-2"><FileSearch size={16} aria-hidden />Agent 1 · Evidence</b><span>Is 90 days of work enough to check?</span></div>
+              <div><b className="flex items-center gap-2"><ScanSearch size={16} aria-hidden />Agent 2 · Integrity</b><span>Copied or machine-made pattern?</span></div>
+              <div><b className="flex items-center gap-2"><MessagesSquare size={16} aria-hidden />Agent 3 · Assessment</b><span>5 questions on your own project.</span></div>
+              <div><b className="flex items-center gap-2"><Route size={16} aria-hidden />Captain decides</b><span>Proof card, more questions, or human review.</span></div>
             </div>
           </div>
 

@@ -1,3 +1,5 @@
+@import "tailwindcss/theme.css";
+@import "tailwindcss/utilities.css";
 :root{
   --ink:#17202a;--ink-2:#101820;--muted:#5b6770;--line:#d9dee3;--bg:#eef1f3;--panel:#fff;
   --accent:#14532d;--accent-2:#166534;--accent-soft:#e8f3ec;
@@ -1470,3 +1472,9 @@ details.access>summary{transition:color .16s ease}
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
   ::view-transition-old(root),::view-transition-new(root){animation:none!important}
 }
+
+/* Clash Display variable (200-700, one file) + motion layer support */
+h1,h2,.lp-big,.lp-hero h1{font-family:"Clash Display",var(--font-display-fallback),sans-serif;font-variation-settings:"wght" 620}
+html.lenis,html.lenis body{height:auto}
+.lenis.lenis-smooth{scroll-behavior:auto!important}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

@@ -58,10 +58,13 @@ export async function nextVivaQuestion(
   stage: number,
   seeds: VivaSeeds,
   turns: readonly VivaTurn[],
+  ragEvidence?: string,
 ): Promise<{ question: string; source: "ai" | "rules"; model?: string }> {
   const fallback = templateQuestion(stage, seeds, turns.at(-1)?.answer ?? "");
   const result = await runStructured(NextQuestionSchema,
     `You are Agent 3 running a short viva about the student's own work. Evidence pack (actual repos, commits, pull requests): ${evidencePack(seeds)}. ` +
+    `${ragEvidence ?? "Retrieved work evidence: NOT OBSERVED."} ` +
+    `Ground the question in one retrieved excerpt when available — name the real file, function or decision from it. ` +
     `Previous turns: ${JSON.stringify(turns)}. ` +
     `Ask ONE short follow-up question (max 2 lines) about ${STAGES[stage] ?? STAGES[4]}, building on their last answer and citing one real item from the evidence pack by name. ` +
     `Evidence-grounded only: never invent a repo, commit or PR. If the evidence pack has nothing for this stage, ask about the project generally and do not pretend otherwise. ` +
@@ -97,11 +100,14 @@ export function deterministicVivaScore(turns: readonly VivaTurn[], seeds: VivaSe
 export async function assessViva(
   turns: readonly VivaTurn[],
   seeds: VivaSeeds,
+  ragEvidence?: string,
 ): Promise<{ score: number; rationale: string; source: "ai" | "rules"; model?: string }> {
   const deterministic = deterministicVivaScore(turns, seeds);
   const result = await runStructured(VivaAssessmentSchema,
     `You are Agent 3 (Assessment). The student answered exactly 5 viva questions about their own work. ` +
-    `Evidence pack (actual repos, commits, pull requests): ${evidencePack(seeds)}. Turns: ${JSON.stringify(turns)}. ` +
+    `Evidence pack (actual repos, commits, pull requests): ${evidencePack(seeds)}. ` +
+    `${ragEvidence ?? "Retrieved work evidence: NOT OBSERVED."} Turns: ${JSON.stringify(turns)}. ` +
+    `Check each answer against the retrieved excerpts and cite [E1] etc. in the rationale. ` +
     `Score 0..1 how well the answers prove this person really built and understands the project, grounded in the evidence pack. ` +
     `Specific answers that match real commits/PRs score high; vague or generic answers score low. ` +
     `Anything not in the evidence pack or answers is NOT OBSERVED — say so in the rationale instead of guessing. ` +

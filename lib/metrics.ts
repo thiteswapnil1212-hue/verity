@@ -62,10 +62,13 @@ function parameter(
 }
 
 function recordCoverage(records: readonly ActivityRecord[]): number {
-  return clamp(records.length / 30);
+  // Completeness counts days with actual work, not the window length:
+  // a 90-day window with 4 active days is a thin record, not a full one.
+  const engaged = records.filter((record) => record.tasks > 0 || record.errors > 0).length;
+  return clamp(engaged / 30);
 }
 
-/** Pure metric calculation. Consistency and recency only adjust confidence, never aggregate skill evidence. */
+/** Pure metric calculation. Consistency and recency only adjust record completeness, never aggregate skill evidence. */
 export function calculateMetrics(input: MetricsInput): MetricsResult {
   const ordered = [...input.records].sort((left, right) => left.date.localeCompare(right.date));
   const refs = evidenceReferences(ordered);

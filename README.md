@@ -65,8 +65,8 @@ measurement; they are not the student product path.
    following from the previous answer; Agent 3 assesses understanding
    (AI use is not treated as fraud), one retry round, then human review.
    Sample evaluation cases keep the generic bounded challenge.
-4. Skill evidence, evidence confidence and integrity risk are shown
-   separately. Consistency and recency affect confidence only.
+4. Skill evidence, record completeness and integrity risk are shown
+   separately. Consistency and recency affect record completeness only.
 5. Issued proof cards carry the 12 parameters and score reasons inside
    the signed payload and in Neon, so recruiters read the same evidence
    and reasons the student saw. Cards are HMAC-signed server-side and travel as signed
@@ -82,8 +82,8 @@ measurement; they are not the student product path.
 300 held-out synthetic cases (ten archetypes: genuine, irregular,
 shared-device, strong-but-inconsistent, weak-but-consistent, scripted,
 padded, edited, sync-mismatch, copied work), generated independently of
-the detector. Measured: precision 94.4%, recall 68%, false positives 4%,
-human review 36%. Copied work is the hardest pattern to catch; uncertain
+the detector. Measured: precision 94.7%, recall 71.3%, false positives 4%,
+human review 37.7%. Copied work is the hardest pattern to catch; uncertain
 cases go to a person instead of being rejected. Numbers are reported as
 measured, not tuned to 100%.
 

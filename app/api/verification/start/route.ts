@@ -48,9 +48,12 @@ export async function POST(request: Request): Promise<Response> {
   const personaId = github ? "github" : persona.id;
   // Student may put their own name on the card; blank falls back to
   // "Your name". The work record stays sample data either way.
-  const displayName = parsed.value.displayName?.replace(/[<>"']/g, "").trim() || account?.displayName || "Your name";
-  if (account?.role === "student") await updateProfile(account.id, { displayName, skill: github?.skill ?? account.skill, githubUsername: githubUsername ?? account.githubUsername, company: account.company });
-  await recordConsent(subject, displayName);
+  // Sample cases never touch the signed-in student's profile or card:
+  // they run under a separate sample subject, labelled as sample.
+  const runSubject = github ? subject : `sample:${persona.id}:${subject}`;
+  const displayName = github ? (parsed.value.displayName?.replace(/[<>"']/g, "").trim() || account?.displayName || "Your name") : "Sample student (example)";
+  if (github && account?.role === "student") await updateProfile(account.id, { displayName, skill: github.skill, githubUsername: githubUsername ?? account.githubUsername, company: account.company });
+  await recordConsent(runSubject, displayName);
   const id = crypto.randomUUID();
   const records = sourceRecords.map((r, i) => ({ ...r, id: `${personaId}-${i}`, witnessStatus: r.witnessRecord.status, edited: r.edited, revisionCount: r.revisionCount }));
   const metrics = calculateMetrics({ skillId: skill, records: sourceRecords, asOf: new Date().toISOString() });
@@ -83,28 +86,28 @@ export async function POST(request: Request): Promise<Response> {
     // parameters, seeds) so any instance can continue it. Seeds are the
     // student's own project — never shown to a recruiter.
     const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-    const token = await signStatelessToken({ kind: "viva_attempt", verificationId: id, displayName, subject, retries: 0, expiresAt, skill, dailyTasks: github.records.map((r) => r.tasks), dailyDifficulty: github.records.map((r) => r.difficulty), periodStart: github.records[0].date, parameters, scoreReasons: reasons, seeds: github.seeds, ...(rag ? { rag: { summary: rag.summary, stagePacks: rag.stagePacks.map((pack) => pack.slice(0, 1500)), assessmentPack: rag.assessmentPack.slice(0, 2200) } } : {}) });
+    const token = await signStatelessToken({ kind: "viva_attempt", verificationId: id, displayName, subject: runSubject, retries: 0, expiresAt, skill, dailyTasks: github.records.map((r) => r.tasks), dailyDifficulty: github.records.map((r) => r.difficulty), periodStart: github.records[0].date, parameters, scoreReasons: reasons, seeds: github.seeds, ...(rag ? { rag: { summary: rag.summary, stagePacks: rag.stagePacks.map((pack) => pack.slice(0, 1500)), assessmentPack: rag.assessmentPack.slice(0, 2200) } } : {}) });
     viva = { token, expiresAt, question: firstVivaQuestion(github.seeds), total: VIVA_QUESTIONS, project: github.seeds.project };
   } else if (challengeRequired && challenge) {
     // Signed attempt token: verifiable on any serverless instance, carries
     // the context needed to finish without shared memory.
     const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-    const token = await signStatelessToken({ kind: "challenge_attempt", verificationId: id, personaId, displayName, subject, challengeId: challenge.id, retries: 0, expiresAt, ...(github ? { skill, dailyTasks: github.records.map((r) => r.tasks), dailyDifficulty: github.records.map((r) => r.difficulty), periodStart: github.records[0].date } : {}) });
+    const token = await signStatelessToken({ kind: "challenge_attempt", verificationId: id, personaId, displayName, subject: runSubject, challengeId: challenge.id, retries: 0, expiresAt, ...(github ? { skill, dailyTasks: github.records.map((r) => r.tasks), dailyDifficulty: github.records.map((r) => r.difficulty), periodStart: github.records[0].date } : {}) });
     attempt = { token, expiresAt };
     apiState.tokenVerification.set(token, id);
   }
   const integrity = assessIntegrity({ records });
-  const row = { id, subject, persona: personaId, displayName, outcome: challengeRequired ? "challenge_required" : result.outcome ?? "human_review", trace: result.trace, reasons: integrity.reasonCodes.length ? [...integrity.reasonCodes] : result.trace.map((event) => event.event), evidenceReferences: records.map((record) => `activity:${record.id}`) };
+  const row = { id, subject: runSubject, persona: personaId, displayName, outcome: challengeRequired ? "challenge_required" : result.outcome ?? "human_review", trace: result.trace, reasons: integrity.reasonCodes.length ? [...integrity.reasonCodes] : result.trace.map((event) => event.event), evidenceReferences: records.map((record) => `activity:${record.id}`) };
   apiState.verifications.set(id, row);
   // Persist when PostgreSQL is configured; signed tokens remain the
   // fallback when it is not (helpers return false, never throw).
   await recordVerification({ id: row.id, subject: row.subject, personaId: row.persona, displayName: row.displayName, outcome: row.outcome, reasons: row.reasons, evidenceReferences: row.evidenceReferences, trace: row.trace });
   if (row.outcome === "human_review") {
-    await recordReviewCase({ verificationId: id, personaId: persona.id, displayName: row.displayName, subject, reasons: row.reasons, evidenceReferences: row.evidenceReferences });
+    await recordReviewCase({ verificationId: id, personaId: persona.id, displayName: row.displayName, subject: runSubject, reasons: row.reasons, evidenceReferences: row.evidenceReferences });
   }
-  await recordAudit(subject, "verification_started", id, { personaId, source: github ? "github" : "sample", outcome: row.outcome, ...(rag ? { ragDocuments: rag.summary.documents, ragChunks: rag.summary.chunks, ragEmbedding: rag.summary.embeddingSource } : {}) });
+  await recordAudit(runSubject, "verification_started", id, { personaId, source: github ? "github" : "sample", outcome: row.outcome, ...(rag ? { ragDocuments: rag.summary.documents, ragChunks: rag.summary.chunks, ragEmbedding: rag.summary.embeddingSource } : {}) });
   const reviewCaseToken = row.outcome === "human_review"
-    ? await makeReviewCaseToken({ verificationId: id, personaId: persona.id, displayName: row.displayName, subject, reasons: row.reasons, evidenceReferences: row.evidenceReferences, synthetic: true })
+    ? await makeReviewCaseToken({ verificationId: id, personaId: persona.id, displayName: row.displayName, subject: runSubject, reasons: row.reasons, evidenceReferences: row.evidenceReferences, synthetic: true })
     : undefined;
   return json({ synthetic: !github, source: github ? "github" : "sample", personaId, persona: { displayName, headline: github ? "GitHub public work" : persona.headline, story: persona.story, skill }, metrics, integrity, ...(reviewCaseToken ? { reviewCaseToken } : {}), evidence: sourceRecords.map((r) => ({ date: r.date, hours: r.hours, tasks: r.tasks, difficulty: r.difficulty, errors: r.errors, witnessStatus: r.witnessRecord.status })), verificationId: id, traceId: row.trace.at(-1)?.id ?? id, outcome: row.outcome, ...(attempt && challenge ? { challenge: { challengeId: challenge.id, operation: challenge.operation, prompt: challenge.prompt, visibleTests: challenge.visibleExamples, ...attempt } } : {}), ...(viva ? { viva } : {}), ...(parameters ? { parameters } : {}), ...(rag ? { rag: rag.summary } : {}), ...(reasons ? { scoreReasons: reasons } : {}), trace: row.trace, usage });
 }

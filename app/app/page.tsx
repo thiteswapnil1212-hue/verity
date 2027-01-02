@@ -59,6 +59,44 @@ const portalIcons: Record<string, string> = {
   metrics: "M4 20V10 M10 20V4 M16 20v-7 M22 20H2",
 };
 
+// Recruiter 5-second scan: evidence level with a plain anchor, how it was
+// checked, and the strongest / weakest parameters — label + score only,
+// never repo names, usernames or raw evidence text.
+const levelText = (v: unknown) => typeof v !== "number" ? "Evidence checked — see scores below"
+  : v >= 0.8 ? "Strong evidence — sustained work, explained live"
+  : v >= 0.65 ? "Solid evidence — real work, explained live"
+  : v >= 0.5 ? "Developing evidence — work seen, thinner record"
+  : "Limited evidence — small record, probe in interview";
+const paramVerdict = (p: Json) => text(p.evidence).startsWith("NOT OBSERVED") ? "Not seen"
+  : typeof p.score !== "number" ? "—"
+  : p.score >= 0.75 ? "Strong" : p.score >= 0.5 ? "Okay" : p.score >= 0.3 ? "Weak" : "Very weak";
+const methodText = (cred: Json) => arr(cred.parameters).length > 0
+  ? "90-day work record · 12 parameters · 5-question live viva"
+  : "Work record · live answers checked";
+function CardFront({ cred, nameLabel }: { cred: Json; nameLabel: string }) {
+  const params = arr(cred.parameters).filter((p) => typeof p.score === "number");
+  const sorted = [...params].sort((a, b) => Number(b.score) - Number(a.score));
+  const strongest = sorted.filter((p) => Number(p.score) >= 0.6).slice(0, 3);
+  const probe = sorted.filter((p) => Number(p.score) < 0.6).slice(-2).reverse();
+  return <>
+    <div className="card-front-strip" aria-label="Card at a glance">
+      <span className="status-pill">Valid until {fmtDate(cred.expiresAt)}</span>
+      <span>{levelText(cred.workScore)}</span>
+      <span>{nameLabel}</span>
+    </div>
+    <div className="kpis card-kpis">
+      <div className="kpi"><small>Work</small><strong>{pct(cred.workScore)}</strong><span>{levelText(cred.workScore).split(" — ")[0]}</span></div>
+      <div className="kpi blue"><small>Confidence</small><strong>{pct(obj(cred.confidence).score)}</strong><span>How much work was seen</span></div>
+      <div className="kpi amber kpi-trust"><small>Trust check</small><strong>{trustText(cred.integrityStatus)}</strong><span>Copy / automation check</span></div>
+    </div>
+    <p className="card-method"><b>How checked:</b> {methodText(cred)} · Issued by {text(cred.issuer)} on {fmtDate(cred.issuedAt)}</p>
+    {params.length > 0 && <div className="evidence-cols">
+      <div><h4>Strongest evidence</h4>{strongest.length ? <ul className="proves">{strongest.map((p) => <li key={text(p.label)}>{text(p.label)} — {pct(p.score)}</li>)}</ul> : <p className="hint">No parameter scored strongly yet — see detail below.</p>}</div>
+      <div><h4>Probe in interview</h4>{probe.length ? <ul className="proves">{probe.map((p) => <li key={text(p.label)}>{text(p.label)} — {pct(p.score)}</li>)}</ul> : <p className="hint">No weak parameter. Ask about the strongest work above.</p>}</div>
+    </div>}
+  </>;
+}
+
 async function api(path: string, token: string, init: RequestInit = {}): Promise<Json> {
   const res = await fetch(path, { ...init, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...(init.headers ?? {}) } });
   const data = await res.json().catch(() => ({})) as Json;
@@ -428,22 +466,16 @@ export default function Home() {
               <h3>Your proof card</h3>
               <p className="can-do">Can do: {text(obj(run.credential).skill)} — proved by {activeDays} active day{activeDays === 1 ? "" : "s"} of real work and live answers about that work.</p>
               <p className="card-sub">Share this card with recruiters. They see your work first — your name only if you share it. No photo, no date of birth, no address, no phone — ever.</p>
+              <CardFront cred={{ ...obj(run.credential), workScore: obj(run.credential).workScore ?? skill.aggregateScore }} nameLabel="Name hidden from recruiters" />
               <dl className="dl">
-                <dt>Skill</dt><dd>{text(obj(run.credential).skill)}</dd>
-                <dt>Your work</dt><dd>{pct(obj(run.credential).workScore ?? skill.aggregateScore)}</dd>
                 <dt>Work period</dt><dd>{fmtDate(obj(obj(run.credential).evidencePeriod).start)} to {fmtDate(obj(obj(run.credential).evidencePeriod).end)}</dd>
-                <dt>Confidence</dt><dd>{pct(obj(obj(run.credential).confidence).score)}</dd>
-                <dt>Trust check</dt><dd>{trustText(obj(run.credential).integrityStatus)}</dd>
-                <dt>Live viva</dt><dd>5 questions about your own project — answers checked with the 12 work parameters.</dd>
                 <dt>Why this score</dt><dd>{Array.isArray(obj(run.credential).scoreReasons) && (obj(run.credential).scoreReasons as string[]).length ? (obj(run.credential).scoreReasons as string[]).join(" ") : "Work, confidence and trust are shown separately above."}</dd>
-                <dt>Issued</dt><dd>{fmtDate(obj(run.credential).issuedAt)} · valid until {fmtDate(obj(run.credential).expiresAt)}</dd>
-                <dt>Issued by</dt><dd>{text(obj(run.credential).issuer)}</dd>
                 <dt>Your name</dt><dd>{text(obj(run.persona).displayName)} — <b>Name hidden</b> from recruiters. No college, no GitHub username, no repo names are shared.</dd>
 </dl>
               {arr(obj(run.credential).parameters).length > 0 && <details className="access"><summary>Card detail — 12 parameters and score reasons</summary>
                 {Array.isArray(obj(run.credential).scoreReasons) && <ul className="proves">{(obj(run.credential).scoreReasons as string[]).map((r) => <li key={r}>{r}</li>)}</ul>}
                 <table><thead><tr><th>Parameter</th><th>Score</th><th>Evidence</th></tr></thead>
-                <tbody>{arr(obj(run.credential).parameters).map((p) => <tr key={text(p.label)}><td>{text(p.label)}</td><td>{pct(p.score)}</td><td>{text(p.evidence)}<br /><span className="hint">{text(p.reason)}</span></td></tr>)}</tbody></table>
+                <tbody>{arr(obj(run.credential).parameters).map((p) => <tr key={text(p.label)}><td>{text(p.label)}</td><td><b>{paramVerdict(p)}</b> · {pct(p.score)}</td><td>{text(p.evidence)}<br /><span className="hint">{text(p.reason)}</span></td></tr>)}</tbody></table>
                 <h4>Understanding (live viva)</h4><p>{checkers[2].body} {checkers[2].source}</p>
                 <h4>Agent opinions</h4><ul className="proves">{checkers.map((c) => <li key={c.name}><b>{c.name}:</b> {c.body}</li>)}</ul>
                 <h4>Source and how much was seen</h4><p>{run.source === "github" ? "Real public GitHub work (username and repo names never shared)" : "Labelled sample work record"} · {activeDays} active days seen in a {evidence.length}-day window · {evidence.reduce((n, e) => n + (Number(e.tasks) || 0), 0)} tasks counted. Work outside this source was not seen and is not claimed.</p>
@@ -585,21 +617,16 @@ export default function Home() {
           <p className={`verdict-line ${verify.valid ? "good" : "bad"}`}>{verify.valid ? (obj(verify.identity).displayName ? `✓ Genuine card. Name shared: ${text(obj(verify.identity).displayName)}` : "✓ Genuine card. Name hidden.") : text(verify.reason) === "revoked" ? "✕ This card was revoked." : "✕ This card was changed. Do not trust it."}</p>
           <p className="sub">{verify.valid ? "The work below was checked. The name appears only if the student shares it with you." : "One changed word breaks the seal. Ask the candidate for a fresh card."}</p>
           {!!verify.valid && <p className="can-do">Can do: {text(obj(verify.credential).skill)} — proved by checked work over the period below and live answers about that work. Name hidden unless the student shares it.</p>}
+          {!!verify.valid && <CardFront cred={obj(verify.credential)} nameLabel={obj(verify.identity).displayName ? `Name shared: ${text(obj(verify.identity).displayName)}` : "Name hidden by the candidate"} />}
           <dl className="dl">
-            <dt>Skill</dt><dd>{text(obj(verify.credential).skill)}</dd>
-            <dt>Work score</dt><dd>{typeof obj(verify.credential).workScore === "number" ? pct(obj(verify.credential).workScore) : "Not on this older card"}</dd>
             <dt>Work period</dt><dd>{fmtDate(obj(obj(verify.credential).evidencePeriod).start)} to {fmtDate(obj(obj(verify.credential).evidencePeriod).end)}</dd>
-            <dt>Confidence</dt><dd>{pct(obj(obj(verify.credential).confidence).score)}</dd>
-            <dt>Trust check</dt><dd>{trustText(obj(verify.credential).integrityStatus)}</dd>
-            <dt>Name</dt><dd>{obj(verify.identity).displayName ? text(obj(verify.identity).displayName) : "Hidden by the candidate"}</dd>
-            <dt>Issued</dt><dd>{fmtDate(obj(verify.credential).issuedAt)} · valid until {fmtDate(obj(verify.credential).expiresAt)}</dd>
-            <dt>What you can see</dt><dd>Skill, work score, work period, confidence and trust check. Name: {obj(verify.identity).displayName ? "shared by the candidate" : "hidden"}.</dd>
+            <dt>What you can see</dt><dd>Skill, evidence level, work period, confidence, trust check and every parameter below. Name: {obj(verify.identity).displayName ? "shared by the candidate" : "hidden"}. No college, no GitHub username, no repo names.</dd>
           </dl>
           {arr(obj(verify.credential).parameters).length > 0 && <><h3>Why these scores</h3>
           {Array.isArray(obj(verify.credential).scoreReasons) && <ul className="proves">{(obj(verify.credential).scoreReasons as string[]).map((r) => <li key={r}>{r}</li>)}</ul>}
           <details className="access"><summary>12 work parameters — evidence and reasons</summary>
           <table><thead><tr><th>Parameter</th><th>Score</th><th>Evidence</th></tr></thead>
-          <tbody>{arr(obj(verify.credential).parameters).map((p) => <tr key={text(p.label)}><td>{text(p.label)}</td><td>{pct(p.score)}</td><td>{text(p.evidence)}<br /><span className="hint">{text(p.reason)}</span></td></tr>)}</tbody></table></details></>}
+          <tbody>{arr(obj(verify.credential).parameters).map((p) => <tr key={text(p.label)}><td>{text(p.label)}</td><td><b>{paramVerdict(p)}</b> · {pct(p.score)}</td><td>{text(p.evidence)}<br /><span className="hint">{text(p.reason)}</span></td></tr>)}</tbody></table></details></>}
           {!!verify.valid && credentialId && credentialId.length <= 200 && <div className="card-qr"><img src={`/api/credential/qr?card=${encodeURIComponent(credentialId)}`} alt="QR code that opens this proof card" width={110} height={110} /><p className="hint">This QR re-opens this same card check. It carries no name, photo or contact details.</p></div>}
           <h3>Summary</h3><p>{text(obj(obj(verify.summaries).en).summary)}</p><h3>सारांश (Hindi)</h3><p lang="hi">{text(obj(obj(verify.summaries).hi).summary)}</p>
           <h3>What this shows</h3><ul className="proves">{(Array.isArray(obj(obj(verify.summaries).en).proves) ? obj(obj(verify.summaries).en).proves as string[] : []).map((x) => <li key={x}>{x}</li>)}</ul>

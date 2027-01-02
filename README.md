@@ -42,6 +42,14 @@ measurement; they are not the student product path.
    fixes, outside work, human time pattern, growth). Every parameter
    carries its evidence and a plain reason; a low score always says why.
    No label is ever produced — evidence only.
+   On top of the counts, proper RAG reads the work itself: each main
+   project's README, ranked source files, commit messages and pull
+   requests are ingested, chunked, embedded (Gemini embedding model,
+   deterministic hashing fallback labelled honestly) and stored per
+   verification in Neon. Agents and the viva retrieve cited excerpts
+   ([E1], [E2]...) hybrid vector+keyword, and anything not in the index
+   is NOT OBSERVED, never guessed. Chunks carry repo names and paths,
+   so they stay student/server-only; recruiters get counts only.
 2. A LangGraph Captain routes by state — evidence, integrity, own-work
    viva, assessment, human review — with conditional routing and
    bounded retries. Evidence, Integrity and Assessment agents reason with

@@ -21,6 +21,16 @@ on Vercel.
   six-model Groq/Gemini fallback chain (8s per try, 15s chain budget,
   no repeat try on a failed model). All models failing routes
   deterministically with an honest trace entry.
+- **RAG evidence** (`lib/rag.ts`, `lib/github.ts`): README, ranked
+  source files, commit messages and pull requests from the student's
+  main public repos are chunked (~1100 chars, overlap), embedded
+  (Gemini `gemini-embedding-001`, 768-dim; deterministic hashing
+  fallback, labelled), stored per verification in Neon `rag_chunks`,
+  and retrieved hybrid (0.7 cosine + 0.3 keyword, max 2 chunks/doc)
+  as cited excerpts for all three agents and each viva stage. Signed
+  viva tokens carry compact packs as the no-database fallback. Repo
+  names/paths/excerpts never reach recruiters — summary counts only.
+  Missing document kinds are NOT OBSERVED, not failed.
 - **Deterministic core** (`lib/metrics.ts`, `lib/integrity.ts`,
   `lib/challenge.ts`, `lib/credential.ts`): six skill parameters
   (consistency/recency confidence-only), integrity signals that override

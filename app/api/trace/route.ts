@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { apiState, auth, errorResponse, json } from "../../../lib/api.ts";
+import { accountFromRequest } from "../../../lib/auth.ts";
 export async function GET(request: Request): Promise<Response> {
-  const studentSubject = auth(request, "student");
+  const account = await accountFromRequest(request);
+  const studentSubject = account?.role === "student" ? account.id : auth(request, "student");
   const role = studentSubject ? "student" : auth(request, "reviewer") ? "reviewer" : undefined;
   if (!role) return errorResponse(401, "unauthorized", "Authorization required.");
   const parsed = z.object({ verificationId: z.string().min(1) }).safeParse(Object.fromEntries(new URL(request.url).searchParams));

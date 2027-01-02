@@ -6,7 +6,7 @@ import { signStatelessToken, verifyStatelessToken } from "../../../../lib/creden
 import { issueProofCard } from "../../../../lib/finish.ts";
 import { SYNTHETIC_PERSONAS } from "../../../../lib/data.ts";
 import { calculateMetrics } from "../../../../lib/metrics.ts";
-import { consumeTokenDb, recordAudit, recordReviewCase, recordVerification } from "../../../../lib/db.ts";
+import { consumeTokenDb, isDatabaseConfigured, recordAudit, recordReviewCase, recordVerification } from "../../../../lib/db.ts";
 import { createHash } from "node:crypto";
 import { accountFromRequest } from "../../../../lib/auth.ts";
 export const maxDuration = 60;
@@ -51,12 +51,6 @@ export async function POST(request: Request): Promise<Response> {
   if (parsed.value.token.includes(".") && !attemptPayload) return errorResponse(400, "invalid_attempt", "Challenge attempt is invalid or expired.");
   if (attemptPayload && attemptPayload.verificationId !== parsed.value.verificationId) return errorResponse(400, "invalid_attempt", "Challenge attempt belongs to another verification.");
   if (attemptPayload && attemptPayload.subject !== subject) return errorResponse(403, "forbidden", "Verification belongs to another student.");
-  if (apiState.consumedChallengeTokens.has(parsed.value.token)) return errorResponse(400, "invalid_attempt", "Challenge attempt was already consumed.");
-  // Cross-instance single use: the first instance to consume the token
-  // wins in PostgreSQL; a replay on another instance is rejected.
-  const tokenHash = createHash("sha256").update(parsed.value.token).digest("hex");
-  if ((await consumeTokenDb(tokenHash)) === false) return errorResponse(400, "invalid_attempt", "Challenge attempt was already consumed.");
-
   let row = apiState.verifications.get(parsed.value.verificationId);
   if (!row && attemptPayload) {
     row = { id: parsed.value.verificationId, subject, persona: String(attemptPayload.personaId ?? "unknown"), displayName: String(attemptPayload.displayName ?? "Synthetic persona"), outcome: "challenge_required", trace: [], reasons: [], evidenceReferences: [] };
@@ -67,11 +61,20 @@ export async function POST(request: Request): Promise<Response> {
   if (!attemptPayload && apiState.tokenVerification.get(parsed.value.token) !== parsed.value.verificationId) return errorResponse(400, "invalid_attempt", "Challenge attempt is invalid or belongs to another verification.");
   const retries = typeof attemptPayload?.retries === "number" ? attemptPayload.retries : apiState.challengeRetryCounts.get(parsed.value.verificationId) ?? 0;
   if (retries >= 2) return errorResponse(409, "retry_limit", "Challenge retry limit reached.");
+  // Single use, consumed before scoring so a concurrent replay loses.
+  // Cross-instance authority is PostgreSQL; when a DB is configured but
+  // unreachable we fail closed (503, token not burned locally) instead
+  // of silently downgrading to instance-local replay protection.
+  if (apiState.consumedChallengeTokens.has(parsed.value.token)) return errorResponse(400, "invalid_attempt", "Challenge attempt was already consumed.");
+  const tokenHash = createHash("sha256").update(parsed.value.token).digest("hex");
+  const consumed = await consumeTokenDb(tokenHash);
+  if (consumed === false) return errorResponse(400, "invalid_attempt", "Challenge attempt was already consumed.");
+  if (consumed === undefined && isDatabaseConfigured()) return errorResponse(503, "replay_check_unavailable", "This attempt could not be checked safely. Please try again in a moment.");
+  apiState.consumedChallengeTokens.add(parsed.value.token);
   try {
     const scored = attemptPayload
       ? evaluateChallengeSubmission(String(attemptPayload.challengeId), parsed.value.submission)
       : await evaluateChallengeAttempt(apiState.challenges, parsed.value.token, parsed.value.submission, new Date());
-    apiState.consumedChallengeTokens.add(parsed.value.token);
     apiState.challengeRetryCounts.set(parsed.value.verificationId, retries + 1);
     apiState.tokenVerification.delete(parsed.value.token);
 
@@ -121,11 +124,11 @@ export async function POST(request: Request): Promise<Response> {
     }
     await recordVerification({ id: row.id, subject: row.subject, personaId: row.persona, displayName: row.displayName, outcome: row.outcome, reasons: row.reasons, evidenceReferences: row.evidenceReferences, trace: row.trace, ...(row.credentialId ? { credentialId: row.credentialId } : {}) });
     if (row.outcome === "human_review") {
-      await recordReviewCase({ verificationId: row.id, personaId: row.persona, displayName: row.displayName, reasons: row.reasons, evidenceReferences: row.evidenceReferences });
+      await recordReviewCase({ verificationId: row.id, personaId: row.persona, displayName: row.displayName, subject: row.subject, reasons: row.reasons, evidenceReferences: row.evidenceReferences });
     }
     await recordAudit(subject, "challenge_submitted", row.id, { outcome: row.outcome, score: scored.result.score });
     const reviewCaseToken = row.outcome === "human_review"
-      ? await makeReviewCaseToken({ verificationId: row.id, personaId: row.persona, displayName: row.displayName, reasons: row.reasons, evidenceReferences: row.evidenceReferences, synthetic: true })
+      ? await makeReviewCaseToken({ verificationId: row.id, personaId: row.persona, displayName: row.displayName, subject: row.subject, reasons: row.reasons, evidenceReferences: row.evidenceReferences, synthetic: true })
       : undefined;
     return json({ result: scored.result, finalDecision: resumed.outcome ?? "human_review", ...(metrics ? { metrics } : {}), ...(credential ? { credential } : {}), ...(reviewCaseToken ? { reviewCaseToken } : {}), trace: resumed.trace });
   } catch { return errorResponse(400, "invalid_attempt", "Challenge attempt is invalid, expired, or already consumed."); }

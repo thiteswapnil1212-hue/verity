@@ -7,7 +7,7 @@ import { parameterSummary, type WorkParameter } from "../../../../lib/parameters
 import { assessViva, nextVivaQuestion, VIVA_QUESTIONS, type VivaTurn } from "../../../../lib/viva.ts";
 import type { VivaSeeds } from "../../../../lib/github.ts";
 import { issueProofCard } from "../../../../lib/finish.ts";
-import { consumeTokenDb, loadRagChunks, recordAudit, recordReviewCase, recordVerification } from "../../../../lib/db.ts";
+import { consumeTokenDb, isDatabaseConfigured, loadRagChunks, recordAudit, recordReviewCase, recordVerification } from "../../../../lib/db.ts";
 import { evidencePackText, retrieveEvidence, type EmbeddingSource, type RagChunk } from "../../../../lib/rag.ts";
 import { createHash } from "node:crypto";
 import { accountFromRequest } from "../../../../lib/auth.ts";
@@ -59,7 +59,11 @@ export async function POST(request: Request): Promise<Response> {
   }
   // Final answer: single-use token, cross-instance.
   const tokenHash = createHash("sha256").update(parsed.value.token).digest("hex");
-  if ((await consumeTokenDb(tokenHash)) === false) return errorResponse(400, "invalid_attempt", "Viva attempt was already used.");
+  if (apiState.consumedChallengeTokens.has(parsed.value.token)) return errorResponse(400, "invalid_attempt", "Viva attempt was already used.");
+  const consumed = await consumeTokenDb(tokenHash);
+  if (consumed === false) return errorResponse(400, "invalid_attempt", "Viva attempt was already used.");
+  if (consumed === undefined && isDatabaseConfigured()) return errorResponse(503, "replay_check_unavailable", "This attempt could not be checked safely. Please try again in a moment.");
+  apiState.consumedChallengeTokens.add(parsed.value.token);
   const retries = typeof payload.retries === "number" ? payload.retries : 0;
   const dailyTasks = Array.isArray(payload.dailyTasks) ? payload.dailyTasks.map(Number) : [];
   const dailyDifficulty = Array.isArray(payload.dailyDifficulty) ? payload.dailyDifficulty.map(Number) : [];
@@ -120,14 +124,14 @@ export async function POST(request: Request): Promise<Response> {
     trace: resumed.trace, ...(credential ? { credentialId: String(credential.credentialId) } : {}),
   });
   if (outcome === "human_review") {
-    await recordReviewCase({ verificationId: parsed.value.verificationId, personaId: "github", displayName, reasons: reasons ?? [], evidenceReferences: integrityRecords.map((r) => `activity:${r.id}`) });
+    await recordReviewCase({ verificationId: parsed.value.verificationId, personaId: "github", displayName, subject, reasons: reasons ?? [], evidenceReferences: integrityRecords.map((r) => `activity:${r.id}`) });
   }
   // Viva answers persist in Neon audit detail for the reviewer/student.
   await recordAudit(subject, "viva_completed", parsed.value.verificationId, {
     outcome, score: assessment.score, source: assessment.source, rationale: assessment.rationale, turns,
   });
   const reviewCaseToken = outcome === "human_review"
-    ? await makeReviewCaseToken({ verificationId: parsed.value.verificationId, personaId: "github", displayName, reasons: reasons ?? [], evidenceReferences: [], synthetic: false })
+    ? await makeReviewCaseToken({ verificationId: parsed.value.verificationId, personaId: "github", displayName, subject, reasons: reasons ?? [], evidenceReferences: [], synthetic: false })
     : undefined;
   return json({
     result: { score: assessment.score, rationale: assessment.rationale, source: assessment.source },

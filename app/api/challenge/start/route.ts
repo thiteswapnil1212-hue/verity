@@ -2,9 +2,11 @@ import { z } from "zod";
 import { visibleChallenge } from "../../../../lib/challenge.ts";
 import { apiState, auth, errorResponse, json, readJson } from "../../../../lib/api.ts";
 import { signStatelessToken } from "../../../../lib/credential.ts";
+import { accountFromRequest } from "../../../../lib/auth.ts";
 const Body = z.object({ challengeId: z.enum(["bounded-positive-sum-v1", "bounded-range-count-v1", "clamped-sum-v1"]), verificationId: z.string().min(1) });
 export async function POST(request: Request): Promise<Response> {
-  const subject = auth(request, "student"); if (!subject) return errorResponse(401, "unauthorized", "Student authorization required.");
+  const account = await accountFromRequest(request);
+  const subject = account?.role === "student" ? account.id : auth(request, "student"); if (!subject) return errorResponse(401, "unauthorized", "Student authorization required.");
   const parsed = await readJson(request, Body); if ("response" in parsed) return parsed.response;
   const row = apiState.verifications.get(parsed.value.verificationId);
   if (!row) return errorResponse(404, "not_found", "Verification not found.");

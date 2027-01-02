@@ -164,3 +164,24 @@ test("RAG code-path ranking prefers logic and tests, skips junk", async () => {
   assert.equal(ranked[0], "lib/agents.ts");
   assert.ok(!ranked.some((p) => p.includes("node_modules") || p.includes("lock")));
 });
+
+test("thin record reads thin: completeness, growth and PR wording stay consistent", async () => {
+  const { mapGitHubDetail } = await import("../lib/github.ts");
+  const { calculateWorkParameters } = await import("../lib/parameters.ts");
+  const { calculateMetrics } = await import("../lib/metrics.ts");
+  const asOf = new Date("2027-01-02T12:00:00.000Z");
+  const { records } = mapGitHubEvents([0, 1, 2, 3].map((d) => ({
+    type: "PushEvent", created_at: `2026-12-${29 + d}T10:00:00Z`, payload: { size: 5 },
+  })), "TypeScript programming", asOf);
+  // 90-day window, 4 active days: completeness must not read near-full.
+  const metrics = calculateMetrics({ skillId: "ts", records, asOf: asOf.toISOString() });
+  assert.ok(metrics.evidenceConfidence.score < 0.55, `completeness=${metrics.evidenceConfidence.score}`);
+  const detail = mapGitHubDetail({ events: [], records, repos: [], commits: [], externalPrs: 30 });
+  const params = calculateWorkParameters(records, detail);
+  const byId = Object.fromEntries(params.map((p) => [p.id, p]));
+  assert.ok(byId.growth.score <= 0.6, "a few recent days is not strong growth");
+  assert.ok(!byId.consistency.evidence.includes("longest gap 0"), byId.consistency.evidence);
+  assert.ok(byId.outside_work.evidence.includes("first 30"), byId.outside_work.evidence);
+  assert.ok(!byId.outside_work.reason.includes("accepted"), byId.outside_work.reason);
+  assert.equal(byId.error_correction.score, byId.fix_speed.score);
+});

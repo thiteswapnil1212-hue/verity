@@ -180,7 +180,13 @@ export function tooMany(): Response {
 // day (Asia/Kolkata calendar day). The UI shows how many are left before
 // the student presses Check, and the start route enforces the same count
 // server-side — the displayed number is the real number, never decoration.
-// PostgreSQL-backed when configured, in-memory otherwise.
+// Counted atomically in Redis when REDIS_URL is configured (Phase 3,
+// lib/redis-usage.ts), with the PostgreSQL counter kept as a write-through
+// backup and this instance's memory as a last mirror. Every read
+// reconciles with max(redis, database, memory) and Redis is seeded from
+// that floor after an outage, so a Redis failure can delay the fast path
+// but can never hand spent checks back. Without Redis the behaviour is
+// exactly the database/memory path from before.
 export const DAILY_CHECK_LIMIT = 20;
 export type CheckUsage = { limit: number; used: number; remaining: number; resetsAt: string };
 function istDay(now = new Date()): { day: string; resetsAt: string } {
@@ -198,18 +204,51 @@ function toUsage(used: number, resetsAt: string): CheckUsage {
   return { limit: DAILY_CHECK_LIMIT, used: capped, remaining: DAILY_CHECK_LIMIT - capped, resetsAt };
 }
 const usageBuckets = new Map<string, number>();
+function pruneUsageBuckets(bucket: string): void {
+  // Buckets carry the IST date; yesterday's mirrors are dead weight.
+  const today = bucket.split(":")[1];
+  for (const key of usageBuckets.keys()) {
+    if (key.split(":")[1] !== today) usageBuckets.delete(key);
+  }
+}
 export async function peekCheckUsage(subject: string): Promise<CheckUsage> {
   const { bucket, resetsAt } = usageBucket(subject);
-  const { peekUsageDb } = await import("./db.ts");
-  const dbUsed = await peekUsageDb(bucket).catch(() => undefined);
-  return toUsage(dbUsed ?? usageBuckets.get(bucket) ?? 0, resetsAt);
+  pruneUsageBuckets(bucket);
+  const [{ peekUsageDb }, { peekUsageRedis }] = await Promise.all([import("./db.ts"), import("./redis-usage.ts")]);
+  const [redisUsed, dbUsed] = await Promise.all([
+    peekUsageRedis(bucket).catch(() => undefined),
+    peekUsageDb(bucket).catch(() => undefined),
+  ]);
+  const known = [redisUsed, dbUsed, usageBuckets.get(bucket)].filter((value): value is number => typeof value === "number");
+  return toUsage(known.length ? Math.max(...known) : 0, resetsAt);
 }
 export async function consumeCheckUsage(subject: string): Promise<{ allowed: boolean; usage: CheckUsage }> {
-  const before = await peekCheckUsage(subject);
-  if (before.remaining <= 0) return { allowed: false, usage: before };
   const { bucket, resetsAt } = usageBucket(subject);
-  const { consumeUsageDb } = await import("./db.ts");
+  pruneUsageBuckets(bucket);
+  const [{ consumeUsageDb, peekUsageDb }, { consumeUsageRedis }] = await Promise.all([import("./db.ts"), import("./redis-usage.ts")]);
+  // Floor = highest count already known outside Redis. It seeds the
+  // atomic Redis script, so checks spent during a Redis outage (via
+  // the database/memory fallback) are never handed back on recovery.
+  const dbBefore = await peekUsageDb(bucket).catch(() => undefined);
+  const floor = Math.max(dbBefore ?? 0, usageBuckets.get(bucket) ?? 0);
+  const redis = await consumeUsageRedis(bucket, { limit: DAILY_CHECK_LIMIT, expiresAtMs: Date.parse(resetsAt), floor }).catch(() => undefined);
+  if (redis) {
+    if (!redis.allowed) {
+      const used = Math.max(redis.used, floor);
+      usageBuckets.set(bucket, used);
+      return { allowed: false, usage: toUsage(used, resetsAt) };
+    }
+    // Write-through backup: the database count stays current, so a
+    // later Redis outage falls back to the real number, not zero.
+    const dbUsed = await consumeUsageDb(bucket).catch(() => undefined);
+    const used = Math.max(redis.used, dbUsed ?? 0);
+    usageBuckets.set(bucket, used);
+    return { allowed: used <= DAILY_CHECK_LIMIT, usage: toUsage(used, resetsAt) };
+  }
+  // Redis not configured or unavailable: the pre-Phase-3 path.
+  if (floor >= DAILY_CHECK_LIMIT) return { allowed: false, usage: toUsage(floor, resetsAt) };
   const dbUsed = await consumeUsageDb(bucket).catch(() => undefined);
-  const used = dbUsed ?? (usageBuckets.set(bucket, (usageBuckets.get(bucket) ?? 0) + 1), usageBuckets.get(bucket) ?? 1);
+  const used = Math.max(dbUsed ?? 0, floor + 1);
+  usageBuckets.set(bucket, used);
   return { allowed: used <= DAILY_CHECK_LIMIT, usage: toUsage(used, resetsAt) };
 }

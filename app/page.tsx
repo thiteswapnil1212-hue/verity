@@ -56,6 +56,12 @@ export default function Landing() {
               <li>Never auto-rejected</li>
               <li>English + Hindi summary</li>
             </ul>
+            <div className="lp-hero-info">
+              <div><b>Agent 1 · Evidence</b><span>Is 90 days of work enough to check?</span></div>
+              <div><b>Agent 2 · Integrity</b><span>Copied or machine-made pattern?</span></div>
+              <div><b>Agent 3 · Assessment</b><span>5 questions on your own project.</span></div>
+              <div><b>Captain decides</b><span>Proof card, more questions, or human review.</span></div>
+            </div>
           </div>
 
           <figure className="lp-window" aria-label="Verity proof card">

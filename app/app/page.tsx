@@ -227,7 +227,10 @@ export default function Home() {
   const [me, setMe] = useState<Json | null>(null);
   const [authForm, setAuthForm] = useState({ email: "", password: "", name: "", company: "", role: "student", mode: "register" });
   const [searchSkill, setSearchSkill] = useState("");
+  const [searchLevel, setSearchLevel] = useState("");
   const [profiles, setProfiles] = useState<Json[] | null>(null);
+  const [searchMeta, setSearchMeta] = useState<Json | null>(null);
+  const [visibleProfiles, setVisibleProfiles] = useState(12);
   const challengeRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => { const params = new URLSearchParams(window.location.search); const tabParam = params.get("tab"); const valid = ["account","student","recruiter","employer","reviewer","metrics"];
@@ -376,6 +379,13 @@ export default function Home() {
     if (!cardId.trim()) throw new Error("Open the share link the student sent you first.");
     const q = new URLSearchParams({ credentialId: cardId.trim(), discloseIdentity: disclose ? "true" : "false", verifierId: "employer-demo", ...(disclose && disclosureToken ? { disclosureToken } : {}) });
     setVerify(await api(`/api/credential/verify?${q}`, tokens.verifier));
+  }
+  async function runSearch(skillValue: string, levelValue: string) {
+    const q = new URLSearchParams({ skill: skillValue, ...(levelValue ? { level: levelValue } : {}) });
+    const data = await api(`/api/recruiter/search?${q}`, "");
+    setProfiles(arr(data.profiles));
+    setSearchMeta(data);
+    setVisibleProfiles(12);
   }
   async function grant() {
     if (!tokens.student) throw new Error("Your session is still starting. Try again in a moment.");
@@ -670,21 +680,46 @@ export default function Home() {
           <div className="gate-preview"><h3>Preview — what recruiters see</h3><dl className="dl"><dt>Skill</dt><dd>TypeScript programming · Name hidden</dd><dt>Work</dt><dd>77% · Confidence 85% · No concerns</dd><dt>Next step</dt><dd>Shortlist first, then request the name. Student decides.</dd></dl></div><div className="row">{account
             ? <button className="btn" disabled={!!busy} onClick={() => act("logout", async () => { await api("/api/auth/logout", "", { method: "POST", body: "{}" }); setAccount(null); setMe(null); setAuthForm({ ...authForm, role: "recruiter", mode: "register" }); setNotice("Signed out. Now create your recruiter account."); switchTab("account"); }, "recruiter")}>Sign out and create recruiter account</button>
             : <button className="btn" onClick={() => { setAuthForm({ ...authForm, role: "recruiter", mode: "register" }); switchTab("account"); }}>Create recruiter account</button>}</div></div> : <>
-        <label htmlFor="search-skill">Skill</label>
-        <input id="search-skill" value={searchSkill} maxLength={60} onChange={(e) => setSearchSkill(e.target.value)} placeholder="e.g. TypeScript, Python" />
+        <div className="find-filters">
+          <div><label htmlFor="search-skill">Skill</label>
+          <input id="search-skill" value={searchSkill} maxLength={60} onChange={(e) => setSearchSkill(e.target.value)} placeholder="e.g. TypeScript, ts, pythn — short forms and small typos work" /></div>
+          <div><label htmlFor="search-level">Evidence level</label>
+          <select id="search-level" value={searchLevel} onChange={(e) => setSearchLevel(e.target.value)}>
+            <option value="">Any level</option>
+            <option value="strong">Strong — sustained work, explained live</option>
+            <option value="solid">Solid — real work, explained live</option>
+            <option value="developing">Developing — work seen, thinner record</option>
+            <option value="limited">Limited — small record, probe in interview</option>
+          </select></div>
+        </div>
+        <div className="row skill-chips" aria-label="Quick skill search">
+          {["TypeScript", "Python", "React", "Java"].map((chip) => <button key={chip} type="button" className="btn small secondary" disabled={!!busy} onClick={() => { setSearchSkill(chip); act("search", () => runSearch(chip, searchLevel), "recruiter"); }}>{chip}</button>)}
+        </div>
         {errorBox("recruiter")}
-        <button className="btn" disabled={!!busy} onClick={() => act("search", async () => { setProfiles(arr((await api(`/api/recruiter/search?skill=${encodeURIComponent(searchSkill)}`, "")).profiles)); }, "recruiter")}>{busy === "search" ? "Searching…" : "Search students"}</button>
-        {profiles !== null && (profiles.length === 0 ? <div className="empty" style={{ marginTop: 16 }}><b>No verified students yet for this skill</b>Try another skill, or check back as students get verified.</div> :
-          <div style={{ marginTop: 16 }}>{profiles.map((pr) => <div key={text(pr.credentialId)} className="next-steps">
-            <h3>{text(pr.skill)} {pr.revealedName ? `· ${text(pr.revealedName)}` : "· Name hidden"}<VerifiedBadge /></h3>
-            <dl className="dl"><dt>Work</dt><dd>{pct(pr.workScore)}</dd><dt>Confidence</dt><dd>{pct(pr.confidence)} · {trustText(pr.integrityStatus)}</dd>
-            <dt>Work period</dt><dd>{fmtDate(obj(pr.evidencePeriod).start)} to {fmtDate(obj(pr.evidencePeriod).end)}</dd>
+        <button className="btn" disabled={!!busy} onClick={() => act("search", () => runSearch(searchSkill, searchLevel), "recruiter")}>{busy === "search" ? "Searching…" : "Search students"}</button>
+        <p className="hint">Real verified students come first. Sample profiles are labelled demo — they show how this section works and cannot be shortlisted.</p>
+        {profiles !== null && (profiles.length === 0 ? <div className="empty" style={{ marginTop: 16 }}><b>No students match this search yet</b>
+          <p>Try a wider skill, or any evidence level. Skills with students right now:</p>
+          <div className="row skill-chips">{(Array.isArray(searchMeta?.suggestions) ? searchMeta.suggestions as string[] : []).map((chip) => <button key={chip} type="button" className="btn small secondary" disabled={!!busy} onClick={() => { setSearchSkill(chip); setSearchLevel(""); act("search", () => runSearch(chip, ""), "recruiter"); }}>{chip}</button>)}
+          <button type="button" className="btn small" disabled={!!busy} onClick={() => { setSearchSkill(""); setSearchLevel(""); act("search", () => runSearch("", ""), "recruiter"); }}>Show everyone</button></div></div> :
+          <div style={{ marginTop: 16 }}>
+            <p className="hint">{Number(searchMeta?.realCount ?? 0)} real verified student(s) · {Number(searchMeta?.sampleCount ?? 0)} sample profile(s) — demo, not real students.{searchMeta?.realSearchAvailable === false ? " Real search is unavailable right now, so only samples are shown." : ""}</p>
+            {profiles.slice(0, visibleProfiles).map((pr) => <div key={text(pr.credentialId)} className="next-steps find-card">
+            <h3>{text(pr.skill)} {pr.revealedName ? `· ${text(pr.revealedName)}` : "· Name hidden"}{!pr.sample && <VerifiedBadge />}</h3>
+            {pr.sample ? <p className="sample-badge">Sample profile — demo, not a real student</p> : <p className="sample-badge real-badge">Real verified student</p>}
+            <p className="card-method"><b>{levelText(pr.workScore)}</b> · Work {pct(pr.workScore)} · Confidence {pct(pr.confidence)} · {trustText(pr.integrityStatus)}</p>
+            <div className="evidence-cols">
+              <div><h4>Strongest evidence</h4>{arr(pr.strongest).length ? <ul className="proves">{arr(pr.strongest).map((x) => <li key={text(x.label)}>{text(x.label)} — {pct(x.score)}</li>)}</ul> : <p className="hint">No parameter scored strongly yet — check the card detail.</p>}</div>
+              <div><h4>Probe in interview</h4>{arr(pr.probe).length ? <ul className="proves">{arr(pr.probe).map((x) => <li key={text(x.label)}>{text(x.label)} — {pct(x.score)}</li>)}</ul> : <p className="hint">No weak parameter. Ask about the strongest work.</p>}</div>
+            </div>
+            <dl className="dl"><dt>Work period</dt><dd>{fmtDate(obj(pr.evidencePeriod).start)} to {fmtDate(obj(pr.evidencePeriod).end)}</dd>
             <dt>Card valid until</dt><dd>{fmtDate(pr.expiresAt)}</dd></dl>
+            {pr.sample ? <div className="row"><button className="btn small secondary" disabled>Sample — cannot shortlist</button><span className="hint">Real students can be shortlisted in one tap, then asked for their name.</span></div> :
             <div className="row">
               <button className="btn small secondary" disabled={!!busy} onClick={() => act("shortlist", async () => { await api("/api/recruiter/shortlist", "", { method: "POST", body: JSON.stringify({ credentialId: pr.credentialId, save: !pr.shortlisted }) }); setProfiles(profiles.map((x) => x.credentialId === pr.credentialId ? { ...x, shortlisted: !pr.shortlisted } : x)); setNotice(pr.shortlisted ? "Removed from shortlist." : "Saved to your shortlist."); }, "recruiter")}>{pr.shortlisted ? "Shortlisted ✓" : "Shortlist"}</button>
               {!pr.revealedName && <button className="btn small" disabled={!!busy || text(pr.revealStatus) === "pending"} onClick={() => act("askname", async () => { const d = await api("/api/recruiter/reveal-request", "", { method: "POST", body: JSON.stringify({ credentialId: pr.credentialId }) }); setProfiles(profiles.map((x) => x.credentialId === pr.credentialId ? { ...x, revealStatus: "pending" } : x)); setNotice(text(d.message)); }, "recruiter")}>{text(pr.revealStatus) === "pending" ? "Name requested — waiting" : text(pr.revealStatus) === "denied" ? "Ask again" : "Request name"}</button>}
               <button className="btn small secondary" disabled={!!busy} onClick={() => { setCredentialId(text(pr.credentialId)); switchTab("employer"); act("verify", async () => { const q = new URLSearchParams({ credentialId: text(pr.credentialId), discloseIdentity: "true", verifierId: text(account.id) }); setVerify(await api(`/api/credential/verify?${q}`, tokens.verifier)); }, "employer"); }}>Check card</button>
-            </div></div>)}</div>)}
+            </div>}</div>)}{profiles.length > visibleProfiles && <button type="button" className="btn secondary" onClick={() => setVisibleProfiles(visibleProfiles + 12)}>Show more students ({profiles.length - visibleProfiles} more)</button>}</div>)}
         </>}
       </section>}
 

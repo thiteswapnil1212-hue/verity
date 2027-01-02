@@ -3,7 +3,7 @@ import { SYNTHETIC_PERSONAS } from "../../../../lib/data.ts";
 import { calculateMetrics } from "../../../../lib/metrics.ts";
 import { assessIntegrity } from "../../../../lib/integrity.ts";
 import { runVerification } from "../../../../lib/graph.ts";
-import { apiState, auth, errorResponse, json, makeReviewCaseToken, rateLimit, readJson, tooMany } from "../../../../lib/api.ts";
+import { apiState, auth, errorResponse, json, makeReviewCaseToken, consumeCheckUsage, rateLimit, readJson, tooMany } from "../../../../lib/api.ts";
 import { signStatelessToken } from "../../../../lib/credential.ts";
 import { CHALLENGE_ID, visibleChallenge } from "../../../../lib/challenge.ts";
 import { fetchGitHubEvidence } from "../../../../lib/github.ts";
@@ -24,7 +24,7 @@ const Body = z.object({ personaId: z.string().min(1), consent: z.literal(true), 
 export async function POST(request: Request): Promise<Response> {
   const account = await accountFromRequest(request);
   const subject = account?.role === "student" ? account.id : auth(request, "student"); if (!subject) return errorResponse(401, "unauthorized", "Student authorization required.");
-  if (!(await rateLimit(request, "verification-start", 20))) return tooMany();
+  if (!(await rateLimit(request, "verification-start", 60))) return tooMany();
   const parsed = await readJson(request, Body); if ("response" in parsed) return parsed.response;
   const persona = SYNTHETIC_PERSONAS.find((entry) => entry.id === parsed.value.personaId); if (!persona) return errorResponse(404, "not_found", "Synthetic persona not found.");
   // Real path: public GitHub activity with consent. Username stays on the
@@ -38,6 +38,11 @@ export async function POST(request: Request): Promise<Response> {
     catch (error) { return errorResponse(422, "github_unavailable", error instanceof Error ? error.message : "GitHub did not answer."); }
     if (github.activeDays === 0) return errorResponse(422, "github_no_activity", "No public GitHub work found in the last 90 days. Make some work public, or use a sample case below.");
   }
+  // Visible daily allowance: 20 checks per student per day, enforced here
+  // and shown in the UI from the same counter. Consumed only for a valid
+  // check that is about to run.
+  const { allowed, usage } = await consumeCheckUsage(subject);
+  if (!allowed) return json({ error: { code: "daily_limit_reached", message: "You have used all 20 checks for today. Your checks come back tomorrow." }, usage }, 429);
   const sourceRecords = github ? github.records : persona.records;
   const skill = github ? github.skill : persona.skill;
   const personaId = github ? "github" : persona.id;
@@ -101,5 +106,5 @@ export async function POST(request: Request): Promise<Response> {
   const reviewCaseToken = row.outcome === "human_review"
     ? await makeReviewCaseToken({ verificationId: id, personaId: persona.id, displayName: row.displayName, subject, reasons: row.reasons, evidenceReferences: row.evidenceReferences, synthetic: true })
     : undefined;
-  return json({ synthetic: !github, source: github ? "github" : "sample", personaId, persona: { displayName, headline: github ? "GitHub public work" : persona.headline, story: persona.story, skill }, metrics, integrity, ...(reviewCaseToken ? { reviewCaseToken } : {}), evidence: sourceRecords.map((r) => ({ date: r.date, hours: r.hours, tasks: r.tasks, difficulty: r.difficulty, errors: r.errors, witnessStatus: r.witnessRecord.status })), verificationId: id, traceId: row.trace.at(-1)?.id ?? id, outcome: row.outcome, ...(attempt && challenge ? { challenge: { challengeId: challenge.id, operation: challenge.operation, prompt: challenge.prompt, visibleTests: challenge.visibleExamples, ...attempt } } : {}), ...(viva ? { viva } : {}), ...(parameters ? { parameters } : {}), ...(rag ? { rag: rag.summary } : {}), ...(reasons ? { scoreReasons: reasons } : {}), trace: row.trace });
+  return json({ synthetic: !github, source: github ? "github" : "sample", personaId, persona: { displayName, headline: github ? "GitHub public work" : persona.headline, story: persona.story, skill }, metrics, integrity, ...(reviewCaseToken ? { reviewCaseToken } : {}), evidence: sourceRecords.map((r) => ({ date: r.date, hours: r.hours, tasks: r.tasks, difficulty: r.difficulty, errors: r.errors, witnessStatus: r.witnessRecord.status })), verificationId: id, traceId: row.trace.at(-1)?.id ?? id, outcome: row.outcome, ...(attempt && challenge ? { challenge: { challengeId: challenge.id, operation: challenge.operation, prompt: challenge.prompt, visibleTests: challenge.visibleExamples, ...attempt } } : {}), ...(viva ? { viva } : {}), ...(parameters ? { parameters } : {}), ...(rag ? { rag: rag.summary } : {}), ...(reasons ? { scoreReasons: reasons } : {}), trace: row.trace, usage });
 }

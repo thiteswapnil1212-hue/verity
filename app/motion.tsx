@@ -26,19 +26,17 @@ export default function MotionLayer() {
 
     const ctx = gsap.context(() => {
       // Scroll reveal: sections/panels rise once as they enter — story order.
+      // Content first (re-audit): text is readable the instant the page
+      // opens. Only below-the-fold landing sections rise a little, and
+      // they never start invisible. App panels/kpis do not animate in.
       gsap.utils.toArray<HTMLElement>(
-        ".lp-compare,.lp-section,.lp-checks,.lp-audience,.lp-faq2,.lp-final2,.lp-steps3>li,.lp-cases>div,.lp-sees>div,.lp-privacy>div,.panel,.kpi"
+        ".lp-compare,.lp-section,.lp-checks,.lp-audience,.lp-faq2,.lp-final2"
       ).forEach((el) => {
-        gsap.fromTo(el, { y: 28, opacity: 0 }, {
-          y: 0, opacity: 1, duration: 0.7, ease: "power3.out",
-          scrollTrigger: { trigger: el, start: "top 88%", once: true },
+        gsap.fromTo(el, { y: 14 }, {
+          y: 0, duration: 0.55, ease: "power3.out",
+          scrollTrigger: { trigger: el, start: "top 92%", once: true },
         });
       });
-      // Hero entrance: copy then proof card.
-      gsap.fromTo(".lp-hero-copy>*", { y: 24, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.7, stagger: 0.08, ease: "power3.out" });
-      gsap.fromTo(".lp-window", { y: 32, opacity: 0, rotateX: 4 },
-        { y: 0, opacity: 1, rotateX: 0, duration: 0.9, delay: 0.15, ease: "power3.out" });
     });
 
     const cleanups: Array<() => void> = [];

@@ -20,11 +20,14 @@ const faqs = [
   ["Will recruiters see my name and college?", "Not at first. They see your work first. You share your name only if you want to."],
   ["What if I study irregularly?", "That is fine. It does not lower your skill. If we are unsure, a person reviews your case. Nobody is rejected automatically."],
   ["What work can I connect?", "Your public GitHub work today — it is Verity's work-record source. You give permission first, and recruiters never see your username. Rings records were not provided to us; if they become available, the same agents and proof card will check that record instead."],
+  ["Can I enter someone else's GitHub username?", "Please do not — enter your own. Today we read that public work directly and do not separately prove the username is yours; we state that limit openly instead of hiding it. Your card is bound to your Verity account, and the 5 live questions about that exact work are what a borrowed username cannot answer for you. GitHub sign-in to prove ownership is the next step."],
 ] as const;
 
 export default function Landing() {
   const [account, setAccount] = useState<{role?:string;name?:string}|null>(null);
   const [checked, setChecked] = useState(false);
+  const [metrics, setMetrics] = useState<Record<string, unknown> | null>(null);
+  useEffect(() => { fetch("/api/metrics").then((r) => r.json()).then(setMetrics).catch(() => {}); }, []);
   useEffect(()=>{ fetch("/api/auth/me").then(r=>r.json()).then(d=>{ const a=d?.account; if(a?.id) setAccount({role:a.role,name:a.displayName}); }).catch(()=>{}).finally(()=>setChecked(true)); },[]);
   const ctaHref = account?.role==="recruiter" ? "/app?tab=recruiter" : account ? "/app?tab=account" : "/app?tab=account";
   const ctaLabel = !checked ? "Start verification" : account?.role==="recruiter" ? "Find students" : account ? "Open my profile" : "Start verification";
@@ -34,6 +37,8 @@ export default function Landing() {
       <header className="lp-nav">
         <a className="lp-brand" href="/" aria-label="Verity home"><Logo /><span>Verity</span></a>
         <nav aria-label="Landing">
+          <a href="#demo">See it decide</a>
+          <a href="#results">Results</a>
           <a href="#how">How it works</a>
           <a href="#employer">For recruiters</a>
           <a href="#privacy">Privacy</a>
@@ -99,6 +104,32 @@ export default function Landing() {
               <div className="good"><p className="lp-case-tag">Real work</p><h3>Steady practice, mistakes fixed</h3><p>Three AI agents agree the work is real. Five questions about her own project confirm it is hers.</p><p className="lp-case-result">Captain: proof card issued ✓</p></div>
               <div className="flagged"><p className="lp-case-tag warn">Machine-looking work</p><h3>Same pattern, every single day</h3><p>Agent 2 · Integrity flags it. The student is not rejected — a person reviews the case.</p><p className="lp-case-result warn">Captain: human review, not rejection</p></div>
             </div>
+          </div>
+        </section>
+
+        <section id="demo" className="lp-section">
+          <div className="lp-wrap lp-story">
+            <h2>See it decide. One click each.</h2>
+            <p className="lp-big">Three labelled sample records, checked live by the same three agents. Genuine goes to one live question and then a card. Padded and fake are flagged for a person — never auto-rejected.</p>
+            <div className="lp-versus lp-cases">
+              <div className="good"><p className="lp-case-tag">Genuine</p><h3>Steady practice, mistakes fixed</h3><p>30 days of real-looking work. Answer one live question and the proof card is issued.</p><p className="lp-case-result"><a href="/app?tab=student&case=genuine">Run genuine case →</a></p></div>
+              <div className="flagged"><p className="lp-case-tag warn">Padded</p><h3>Long hours, little finished work</h3><p>Hours are inflated but tasks are not. Agent 2 flags it and a person reviews.</p><p className="lp-case-result warn"><a href="/app?tab=student&case=padded">Run padded case →</a></p></div>
+              <div className="flagged"><p className="lp-case-tag warn">Fake / machine</p><h3>Same pattern every single day</h3><p>Automated-looking activity. Flagged for human review, not rejected.</p><p className="lp-case-result warn"><a href="/app?tab=student&case=fake">Run fake case →</a></p></div>
+            </div>
+            <p className="lp-big">Edited card? <a href="/app?tab=employer">Open the example card, then raise its score to 99%</a> — the seal breaks and verification says changed, not missing.</p>
+          </div>
+        </section>
+
+        <section id="results" className="lp-section">
+          <div className="lp-wrap lp-story">
+            <h2>Measured, not claimed.</h2>
+            <p className="lp-big">300 labelled sample cases — genuine, irregular, shared-device, automated, padded, edited, copied. Synthetic data, reported openly. <a href="/app?tab=metrics">Full results →</a></p>
+            {metrics ? <div className="lp-sees">
+              <div><strong>{Math.round(Number(metrics.precision) * 1000) / 10}% precision</strong><span>Flagged cases that were really manipulated</span></div>
+              <div><strong>{Math.round(Number(metrics.recall) * 100)}% recall</strong><span>Fake records caught; copied work is hardest</span></div>
+              <div><strong>{Math.round(Number(metrics.falsePositiveRate) * 100)}% false positives</strong><span>Genuine work wrongly flagged — sent to a person</span></div>
+              <div><strong>{Math.round(Number(metrics.humanReviewRate) * 100)}% human review</strong><span>Uncertain cases, never auto-rejected</span></div>
+            </div> : <p className="lp-big">Loading the 300-case results…</p>}
           </div>
         </section>
 

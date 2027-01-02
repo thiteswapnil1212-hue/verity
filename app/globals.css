@@ -1246,3 +1246,90 @@ label,.kpi small,.side-label,.captain small{letter-spacing:.02em}
 .hero .steps li.current span{background:#a3e635;color:#171a1d}
 .hero .steps li.done span{background:#365314;color:#fff}
 @media(max-width:700px){.hero .steps{grid-template-columns:1fr}}
+
+/* Figma structured UI (2027-01-01): one screen, one job, one main button.
+   Design: figma.com/design/JzL7DKgaA1vrOzfFYazNxH
+   Light premium, Clash headlines, Inter body, no dead space, minimal scroll. */
+:root{--bg:#f6f4ef;--panel:#fffdf8;--ink:#171a1d;--muted:#5d666e;--line:#e3ded2;--lime:#a3e635;--green:#4d7c0f;--soft:#eef5dc}
+body{background:var(--bg);color:var(--ink);font-size:15px;line-height:1.55}
+h1,h2,h3,.brand-name,.lp-brand,.kpi strong,.card h3,.captain strong{font-family:"Clash Display",var(--font-display-fallback),var(--font-sans),sans-serif;letter-spacing:-.01em}
+.eyebrow,.lp-eyebrow,.hero .eyebrow,.kpi small,.captain small,.agent-source,.work-state,.synthetic,.lp-card-kicker,.lp-case-tag{font-family:var(--font-sans),Inter,sans-serif;text-transform:none;letter-spacing:0}
+/* Top bar: logo left, grouped options centre, account right */
+.topbar{min-height:64px;padding:8px clamp(18px,3vw,44px);background:var(--panel)}
+.topnav{gap:16px}
+.nav-group{background:#f7f3e8;padding:4px}
+.nav-group button{padding:9px 16px;font-size:14px}
+.account-btn{border-radius:12px;padding:11px 20px}
+/* Content column matches Figma 1200 frame, fills height */
+.wrap{max-width:1280px;padding:32px clamp(18px,4vw,64px) 40px}
+.hero{display:block;padding:0 0 24px}
+.hero h1{font-size:clamp(32px,3.6vw,44px);line-height:1.08;margin:0 0 8px;white-space:normal}
+.hero p{font-size:16px;color:var(--muted);max-width:760px}
+.hero .steps{margin-top:18px}
+.grid{grid-template-columns:minmax(380px,560px) minmax(0,1fr);gap:32px;align-items:stretch}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:32px;box-shadow:none}
+.panel h2{font-size:24px;margin:0 0 6px}
+.sub{font-size:14px;color:var(--muted);margin-bottom:18px}
+label{font-size:13px;font-weight:650;margin:18px 0 6px}
+input,select,textarea{height:46px;border-radius:10px;padding:10px 14px;background:#fff;border-color:var(--line)}
+textarea{height:auto;min-height:110px}
+/* Buttons: one dark main per screen, quiet secondary */
+.btn{min-height:48px;border-radius:12px;padding:12px 22px;font-size:15px;font-weight:650;background:var(--ink);border-color:var(--ink);color:#fff;box-shadow:none;justify-content:center}
+.btn:hover:not(:disabled){background:#262b2f;box-shadow:none;transform:none}
+.btn.big{width:100%;margin-top:20px}
+.btn.secondary{background:#fff;color:var(--ink);border-color:var(--line)}
+.btn.secondary:hover:not(:disabled){background:#f7f3e8}
+.btn.small{min-height:40px;border-radius:10px;padding:8px 14px}
+.consent{display:flex;gap:10px;align-items:flex-start;font-size:14px;margin:20px 0 4px}
+.consent input{width:18px;height:18px;flex:none;margin-top:2px}
+/* Agents panel fills its column like Figma */
+.agents-preview{display:flex;flex-direction:column;height:100%}
+.agent-preview-list{flex:1;display:flex;flex-direction:column;justify-content:space-evenly;list-style:none;margin:8px 0;padding:0}
+.agent-preview-list li{display:flex;gap:16px;padding:18px 0;border-top:1px solid var(--line)}
+.agent-preview-list li:first-child{border-top:none}
+.agent-preview-list li>span{width:34px;height:34px;border-radius:50%;background:var(--soft);color:var(--green);display:grid;place-items:center;font-weight:700;flex:none}
+.captain-preview{background:var(--soft);border:none;border-radius:12px;padding:18px 20px;color:var(--muted)}
+.captain-preview b{color:var(--ink)}
+.kpis{gap:16px}.kpi{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px}
+.kpi strong{font-size:34px}
+.card{border-radius:16px;border-top:6px solid var(--lime);padding:32px}
+.footer{background:transparent;border-top:none;padding:14px;text-align:center;color:var(--muted);font-size:12px}
+/* Landing matches Figma frame 1 */
+.lp{background:var(--bg)}
+.lp-nav{background:var(--panel);border-bottom:1px solid var(--line);min-height:64px}
+.lp-hero{max-width:1280px;margin:0 auto;padding:64px clamp(18px,4vw,64px) 48px;display:grid;grid-template-columns:minmax(0,1fr) minmax(420px,520px);gap:56px;align-items:center}
+.lp-hero h1{font-size:clamp(44px,4.6vw,64px);line-height:1.06;margin:0 0 20px}
+.lp-lede{font-size:18px;color:var(--muted);line-height:1.6;max-width:560px}
+.lp-actions{display:flex;gap:14px;margin:32px 0 22px;flex-wrap:wrap}
+.lp-cta{border-radius:12px;padding:13px 24px;background:var(--ink);color:#fff;font-weight:650;text-decoration:none;display:inline-flex;align-items:center;min-height:48px}
+.lp-cta.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.lp-hero-points{display:flex;gap:18px;flex-wrap:wrap;list-style:none;padding:0;margin:0;color:var(--green);font-weight:600;font-size:14px;border:none}
+.lp-window{background:var(--panel);border:1px solid var(--line);border-top:6px solid var(--lime);border-radius:16px;box-shadow:none;margin:0}
+.lp-wrap{max-width:1280px;margin:0 auto;padding-left:clamp(18px,4vw,64px);padding-right:clamp(18px,4vw,64px)}
+.lp-steps3{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;list-style:none;padding:0}
+.lp-steps3 li{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:28px;height:100%}
+@media(max-width:1020px){.lp-hero{grid-template-columns:1fr;gap:36px}.grid{grid-template-columns:1fr}.lp-steps3{grid-template-columns:1fr}}
+@media(max-width:560px){.wrap{padding:20px 16px 32px}.panel{padding:22px}.lp-hero{padding-top:36px}}
+.hero .steps{width:100%}
+.nav-group-label{text-transform:none;font-size:12px}
+
+/* Typography + construction polish (2027-01-02) */
+:root{--muted:#4b5563}
+body{font-family:Inter,var(--font-sans),system-ui,sans-serif;font-size:15.5px;line-height:1.6;color:#171a1d}
+h1{font-weight:600;letter-spacing:-.015em;text-wrap:balance}
+h2{font-weight:600;letter-spacing:-.01em;text-wrap:balance}
+h3{font-weight:600}
+.lp-hero h1{font-size:clamp(46px,4.8vw,68px);line-height:1.04}
+.hero h1{font-size:clamp(34px,3.8vw,46px);line-height:1.07}
+.panel h2{font-size:25px;line-height:1.15}
+.sub,.hero p,.lp-lede{color:#4b5563}
+label{color:#2b3138}
+input,select,textarea{font:400 15.5px Inter,system-ui,sans-serif;color:#171a1d}
+input::placeholder,textarea::placeholder{color:#8a929b}
+.btn,.lp-cta,.account-btn,.nav-group button{font-family:Inter,system-ui,sans-serif}
+.btn:focus-visible,.lp-cta:focus-visible,.account-btn:focus-visible,.nav-group button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #a3e635;outline-offset:2px}
+.kpi strong{font-size:36px;line-height:1}
+.card h3{font-size:28px;line-height:1.15}
+.wrap{padding-top:26px}
+.hero{padding-bottom:18px}
+@media(max-width:560px){.lp-hero h1{font-size:40px}.hero h1{font-size:32px}body{font-size:15px}}

@@ -1478,3 +1478,64 @@ h1,h2,.lp-big,.lp-hero h1{font-family:"Clash Display",var(--font-display-fallbac
 html.lenis,html.lenis body{height:auto}
 .lenis.lenis-smooth{scroll-behavior:auto!important}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+/* Typography final (Swapnil 2027-01-02): no normal/system font anywhere.
+   Every text is Satoshi (body) or Clash Display (headlines) — both premium
+   Indian Type Foundry faces. Inputs, buttons, labels, code, timer included. */
+:root{--font-sans:"Satoshi";--font-mono:"Satoshi"}
+body,body *{font-family:"Satoshi","Space Grotesk",sans-serif}
+body{font-size:16px;line-height:1.6;letter-spacing:-.008em;font-feature-settings:"ss01","cv11";-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+h1,h2,h3,h4,.brand-name,.lp-brand,.captain strong,.verdict-line,.kpi strong,.card h3,.lp-big,.lp-hero h1,.lp-metrics strong,.lp-metrics2 strong,.lp-scores strong,.lp-window-head strong,.lp-sees strong,.persona-letter,.lp-steps3 li>span{font-family:"Clash Display","Space Grotesk",sans-serif;font-variation-settings:"wght" 620;letter-spacing:-.015em}
+button,input,select,textarea,code,.mono,.timer,.chart-axis,.trace time,.eyebrow,.lp-eyebrow,.kpi small,.captain small,.agent-source,.footer,.lp-footer{font-family:"Satoshi","Space Grotesk",sans-serif}
+input,select,textarea{font-size:16px;font-weight:500}
+.btn,.lp-cta,.account-btn,.nav-group button{font-weight:700;letter-spacing:-.01em}
+strong,b{font-weight:700}
+.timer,.kpi strong,.lp-scores strong{font-variant-numeric:tabular-nums}
+::placeholder{font-family:"Satoshi",sans-serif;color:#8a9299}
+
+/* Pro design system (Swapnil 2027-01-02): one token set, one spacing rhythm,
+   hairline borders, restrained lime, no pill-everything, no generic cards. */
+:root{--paper:#f8f7f2;--surface:#fff;--ink:#101613;--ink2:#3f4a44;--muted:#66716a;--line:#e4e1d6;--line2:#d8d4c6;--accent:#65a30d;--accent-deep:#3f6212;--accent-soft:#eef6dc;--radius:18px;--radius-sm:12px;--shadow:0 1px 2px rgba(16,22,19,.05),0 24px 48px -28px rgba(16,22,19,.22)}
+body{background:var(--paper);color:var(--ink)}
+.lp-nav,.topbar{background:rgba(248,247,242,.92);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.lp-nav a,.lp-nav-verify{color:var(--ink2);font-weight:600;font-size:15px}
+.lp-nav a:hover,.lp-nav-verify:hover{color:var(--ink)}
+.lp-cta,.btn{background:var(--ink);color:#fff;border:1px solid var(--ink);border-radius:var(--radius-sm);padding:13px 22px;font-size:16px;box-shadow:0 10px 24px -14px rgba(16,22,19,.55)}
+.lp-cta:hover,.btn:hover:not(:disabled){background:#1c2620;box-shadow:0 16px 32px -16px rgba(16,22,19,.55)}
+.lp-cta.big{padding:16px 28px;font-size:17px}
+.btn.secondary,.btn.ghost{background:var(--surface);color:var(--ink);border:1px solid var(--line2);box-shadow:none}
+.lp-hero h1{font-size:clamp(44px,4.6vw,68px);line-height:1.02;letter-spacing:-.02em;color:var(--ink)}
+.lp-lede{font-size:19px;line-height:1.62;color:var(--ink2);max-width:54ch}
+.lp-hero-points{color:var(--accent-deep);font-weight:600;font-size:15px}
+.lp-hero-points svg{flex:none}
+.lp-hero-info{gap:12px}
+.lp-hero-info>div{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow)}
+.lp-hero-info b{font-size:15px;font-weight:700;color:var(--ink);margin-bottom:6px}
+.lp-hero-info b svg{flex:none;width:30px;height:30px;padding:7px;border-radius:9px;background:var(--accent-soft);color:var(--accent-deep)}
+.lp-hero-info span{font-size:14px;line-height:1.5;color:var(--muted)}
+.lp-window{background:var(--surface);border:1px solid var(--line2);border-radius:22px;box-shadow:var(--shadow);overflow:hidden}
+.lp-window-bar{background:#fbfaf6;border-bottom:1px solid var(--line);color:var(--muted);font-size:13px;font-weight:600}
+.lp-window-body{padding:26px}
+.lp-scores{border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.lp-scores small{color:var(--muted);font-size:13px;font-weight:600}
+.lp-params span,.chip{background:#fbfaf6;border:1px solid var(--line);color:var(--ink2);border-radius:999px;padding:7px 13px;font-size:13.5px;font-weight:600}
+.lp-big{font-size:clamp(34px,3.4vw,48px);line-height:1.08;letter-spacing:-.018em}
+.panel,.card,.kpi,.checkers li,.viva-params li{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+.panel{padding:26px}
+input,select,textarea{background:var(--surface);border:1px solid var(--line2);border-radius:var(--radius-sm);padding:13px 15px;color:var(--ink)}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
+label{font-size:14px;font-weight:700;color:var(--ink2)}
+.nav-group{background:#efede4;border:1px solid var(--line);border-radius:14px;padding:4px}
+.nav-group button{border-radius:10px;color:var(--ink2);font-weight:600}
+.nav-group button.active{background:var(--ink);color:#fff}
+.account-btn{background:var(--surface);border:1px solid var(--line2);border-radius:var(--radius-sm);color:var(--ink)}
+h2{font-size:clamp(26px,2.4vw,34px);line-height:1.12}
+h3{font-size:19px;line-height:1.25}
+p{color:var(--ink2)}
+small,.muted{color:var(--muted)}
+.footer,.lp-footer{border-top:1px solid var(--line);color:var(--muted);background:transparent}
+@media(max-width:640px){.panel{padding:20px}.lp-window-body{padding:20px}.lp-lede{font-size:17.5px}}
+.lp-nav .lp-cta{color:#fff}
+.lp-hero-info b{flex-direction:column;align-items:flex-start;gap:10px}
+.lp-hero-info b{display:block}
+.lp-hero-info b svg{display:block;margin-bottom:10px}

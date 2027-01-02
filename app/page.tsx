@@ -48,7 +48,7 @@ export default function Landing() {
           <div className="lp-hero-copy">
             
             <h1>Is that resume<br />telling the truth?</h1>
-            <p className="lp-lede">Verity checks 90 days of real GitHub work, asks 5 short questions about your own project, and gives a proof card a recruiter can trust — without seeing the name first.</p>
+            <p className="lp-lede">Ninety days of real GitHub work. Five questions only the person who did it can answer. One proof card a recruiter can trust — your name stays hidden until you reveal it.</p>
             <div className="lp-actions">
               <a className="lp-cta big" href={ctaHref}>{heroLabel}</a>
             </div>
@@ -58,10 +58,10 @@ export default function Landing() {
               <li className="flex items-center gap-2"><Languages size={16} aria-hidden />English + Hindi summary</li>
             </ul>
             <div className="lp-hero-info">
-              <div><b className="flex items-center gap-2"><FileSearch size={16} aria-hidden />Agent 1 · Evidence</b><span>Is 90 days of work enough to check?</span></div>
-              <div><b className="flex items-center gap-2"><ScanSearch size={16} aria-hidden />Agent 2 · Integrity</b><span>Copied or machine-made pattern?</span></div>
-              <div><b className="flex items-center gap-2"><MessagesSquare size={16} aria-hidden />Agent 3 · Assessment</b><span>5 questions on your own project.</span></div>
-              <div><b className="flex items-center gap-2"><Route size={16} aria-hidden />Captain decides</b><span>Proof card, more questions, or human review.</span></div>
+              <div><b className="flex items-center gap-2"><FileSearch size={16} aria-hidden />Agent 1 · Evidence</b><span>Is there enough real work to judge?</span></div>
+              <div><b className="flex items-center gap-2"><ScanSearch size={16} aria-hidden />Agent 2 · Integrity</b><span>Copied, padded, or machine-made?</span></div>
+              <div><b className="flex items-center gap-2"><MessagesSquare size={16} aria-hidden />Agent 3 · Assessment</b><span>Five questions from your own commits.</span></div>
+              <div><b className="flex items-center gap-2"><Route size={16} aria-hidden />Captain decides</b><span>Card, more questions, or a human. Never auto-rejected.</span></div>
             </div>
           </div>
 

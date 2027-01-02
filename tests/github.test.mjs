@@ -120,3 +120,47 @@ test("card parameters are sealed: editing one breaks verification", async () => 
   const edited = { ...card, parameters: [{ ...card.parameters[0], score: 0.99 }] };
   assert.equal((await verifyCredential(edited, new Date())).valid, false);
 });
+
+test("RAG chunks, embeds and retrieves cited evidence; summary hides repo names", async () => {
+  delete process.env.GEMINI_API_KEY;
+  const { buildRagIndex, buildRagPacks, retrieveEvidence, evidencePackText, ragSummary } = await import("../lib/rag.ts");
+  const docs = [
+    { id: "readme:secret-repo", kind: "readme", repo: "secret-repo", path: "README", title: "secret-repo README",
+      text: "Verity checks real student work. Recruiters see evidence first and the name stays hidden until the student reveals it. ".repeat(6) },
+    { id: "code:secret-repo:lib/auth.ts", kind: "code", repo: "secret-repo", path: "lib/auth.ts", title: "lib/auth.ts",
+      text: "export function verifySession(token) { if (!token) throw new Error('missing session'); return hashToken(token); } // session expiry bug fixed here ".repeat(4) },
+    { id: "commits:secret-repo", kind: "commit", repo: "secret-repo", title: "Recent commits",
+      text: "fix login crash when token expires\n---\nadd blind recruiter search with name hidden\n---\n".repeat(3) },
+  ];
+  const index = await buildRagIndex(docs);
+  assert.equal(index.embeddingSource, "hashing"); // no key in test: honest fallback
+  assert.ok(index.chunks.length >= 3);
+  assert.ok(index.chunks.every((c) => c.embedding.length === 256));
+  const hits = await retrieveEvidence(index, "session token expiry bug fix login crash", 3);
+  assert.ok(hits.length > 0);
+  assert.ok(hits[0].excerpt.toLowerCase().includes("token"));
+  assert.equal(hits[0].citation, "E1");
+  const pack = evidencePackText(hits);
+  assert.ok(pack.includes("[E1]"));
+  assert.ok(evidencePackText([]).includes("NOT OBSERVED"));
+  const summary = ragSummary(index);
+  assert.ok(!JSON.stringify(summary).includes("secret-repo"), "recruiter summary must hide repo names");
+  assert.ok(summary.kindsNotObserved.includes("pull_request"));
+  const packs = await buildRagPacks(index);
+  assert.equal(packs.stagePacks.length, 5);
+  assert.ok(packs.agentPack.includes("[E1]"));
+});
+
+test("RAG code-path ranking prefers logic and tests, skips junk", async () => {
+  const { rankCodePaths } = await import("../lib/github.ts");
+  const ranked = rankCodePaths([
+    { path: "package-lock.json", size: 50000 },
+    { path: "node_modules/x/index.js", size: 5000 },
+    { path: "lib/agents.ts", size: 4000 },
+    { path: "tests/core.test.mjs", size: 3000 },
+    { path: "app/page.tsx", size: 9000 },
+    { path: "README.md", size: 2000 },
+  ]);
+  assert.equal(ranked[0], "lib/agents.ts");
+  assert.ok(!ranked.some((p) => p.includes("node_modules") || p.includes("lock")));
+});

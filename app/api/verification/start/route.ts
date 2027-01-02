@@ -9,7 +9,8 @@ import { CHALLENGE_ID, visibleChallenge } from "../../../../lib/challenge.ts";
 import { fetchGitHubEvidence } from "../../../../lib/github.ts";
 import { calculateWorkParameters, parameterSummary, scoreReasons } from "../../../../lib/parameters.ts";
 import { firstVivaQuestion, VIVA_QUESTIONS } from "../../../../lib/viva.ts";
-import { recordAudit, recordConsent, recordReviewCase, recordVerification } from "../../../../lib/db.ts";
+import { recordAudit, recordConsent, recordReviewCase, recordVerification, saveRagChunks } from "../../../../lib/db.ts";
+import { buildRagIndex, buildRagPacks, type RagPacks } from "../../../../lib/rag.ts";
 import type { VerificationInput } from "../../../../lib/graph.ts";
 import { accountFromRequest } from "../../../../lib/auth.ts";
 import { updateProfile } from "../../../../lib/db.ts";
@@ -50,10 +51,21 @@ export async function POST(request: Request): Promise<Response> {
   const metrics = calculateMetrics({ skillId: skill, records: sourceRecords, asOf: new Date().toISOString() });
   // 12 deterministic work parameters with evidence and plain reasons.
   const parameters = github ? calculateWorkParameters(github.records, github.detail) : undefined;
+  // Proper RAG: ingest README/code/commits/PRs -> chunk -> embed ->
+  // retrieve cited evidence for the agents and the viva. Best-effort:
+  // failure leaves NOT OBSERVED evidence, never blocks the check.
+  let rag: RagPacks | undefined;
+  if (github) {
+    try {
+      const index = await buildRagIndex(github.documents);
+      rag = await buildRagPacks(index);
+      await saveRagChunks(id, index.chunks, index.embeddingSource);
+    } catch (error) { console.error("rag indexing failed", error); }
+  }
   const reasons = parameters && github ? scoreReasons(parameters, github.activeDays, metrics.evidenceConfidence.score) : undefined;
   let result: Awaited<ReturnType<typeof runVerification>>;
   try {
-    result = await runner({ verificationId: id, sources: [{ id: github ? "github-public" : "synthetic-activity", kind: "activity_record", origin: github ? "GitHub public activity" : "synthetic fixture", observedAt: new Date().toISOString(), recordIds: records.map((r) => r.id), synthetic: !github }], records: sourceRecords, integrityRecords: records, requiredSourceKinds: ["activity_record"], evidenceScore: metrics.skillEvidence.aggregateScore ?? 0, evidenceConfidence: metrics.evidenceConfidence.score, explanation: "", parameterSummary: parameters ? parameterSummary(parameters) : undefined }, id);
+    result = await runner({ verificationId: id, sources: [{ id: github ? "github-public" : "synthetic-activity", kind: "activity_record", origin: github ? "GitHub public activity" : "synthetic fixture", observedAt: new Date().toISOString(), recordIds: records.map((r) => r.id), synthetic: !github }], records: sourceRecords, integrityRecords: records, requiredSourceKinds: ["activity_record"], evidenceScore: metrics.skillEvidence.aggregateScore ?? 0, evidenceConfidence: metrics.evidenceConfidence.score, explanation: "", parameterSummary: parameters ? parameterSummary(parameters) : undefined, ragEvidence: rag?.agentPack }, id);
   } catch (error) { console.error("verification start failed", error); return errorResponse(503, "verification_unavailable", "Verification could not be started."); }
   const interruptions = (result as unknown as { __interrupt__?: Array<{ value?: { kind?: string } }> }).__interrupt__;
   const challengeRequired = interruptions?.some((item) => item.value?.kind === "challenge_required") ?? false;
@@ -66,7 +78,7 @@ export async function POST(request: Request): Promise<Response> {
     // parameters, seeds) so any instance can continue it. Seeds are the
     // student's own project — never shown to a recruiter.
     const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-    const token = await signStatelessToken({ kind: "viva_attempt", verificationId: id, displayName, subject, retries: 0, expiresAt, skill, dailyTasks: github.records.map((r) => r.tasks), dailyDifficulty: github.records.map((r) => r.difficulty), periodStart: github.records[0].date, parameters, scoreReasons: reasons, seeds: github.seeds });
+    const token = await signStatelessToken({ kind: "viva_attempt", verificationId: id, displayName, subject, retries: 0, expiresAt, skill, dailyTasks: github.records.map((r) => r.tasks), dailyDifficulty: github.records.map((r) => r.difficulty), periodStart: github.records[0].date, parameters, scoreReasons: reasons, seeds: github.seeds, ...(rag ? { rag: { summary: rag.summary, stagePacks: rag.stagePacks.map((pack) => pack.slice(0, 1500)), assessmentPack: rag.assessmentPack.slice(0, 2200) } } : {}) });
     viva = { token, expiresAt, question: firstVivaQuestion(github.seeds), total: VIVA_QUESTIONS, project: github.seeds.project };
   } else if (challengeRequired && challenge) {
     // Signed attempt token: verifiable on any serverless instance, carries
@@ -85,9 +97,9 @@ export async function POST(request: Request): Promise<Response> {
   if (row.outcome === "human_review") {
     await recordReviewCase({ verificationId: id, personaId: persona.id, displayName: row.displayName, reasons: row.reasons, evidenceReferences: row.evidenceReferences });
   }
-  await recordAudit(subject, "verification_started", id, { personaId, source: github ? "github" : "sample", outcome: row.outcome });
+  await recordAudit(subject, "verification_started", id, { personaId, source: github ? "github" : "sample", outcome: row.outcome, ...(rag ? { ragDocuments: rag.summary.documents, ragChunks: rag.summary.chunks, ragEmbedding: rag.summary.embeddingSource } : {}) });
   const reviewCaseToken = row.outcome === "human_review"
     ? await makeReviewCaseToken({ verificationId: id, personaId: persona.id, displayName: row.displayName, reasons: row.reasons, evidenceReferences: row.evidenceReferences, synthetic: true })
     : undefined;
-  return json({ synthetic: !github, source: github ? "github" : "sample", personaId, persona: { displayName, headline: github ? "GitHub public work" : persona.headline, story: persona.story, skill }, metrics, integrity, ...(reviewCaseToken ? { reviewCaseToken } : {}), evidence: sourceRecords.map((r) => ({ date: r.date, hours: r.hours, tasks: r.tasks, difficulty: r.difficulty, errors: r.errors, witnessStatus: r.witnessRecord.status })), verificationId: id, traceId: row.trace.at(-1)?.id ?? id, outcome: row.outcome, ...(attempt && challenge ? { challenge: { challengeId: challenge.id, operation: challenge.operation, prompt: challenge.prompt, visibleTests: challenge.visibleExamples, ...attempt } } : {}), ...(viva ? { viva } : {}), ...(parameters ? { parameters } : {}), ...(reasons ? { scoreReasons: reasons } : {}), trace: row.trace });
+  return json({ synthetic: !github, source: github ? "github" : "sample", personaId, persona: { displayName, headline: github ? "GitHub public work" : persona.headline, story: persona.story, skill }, metrics, integrity, ...(reviewCaseToken ? { reviewCaseToken } : {}), evidence: sourceRecords.map((r) => ({ date: r.date, hours: r.hours, tasks: r.tasks, difficulty: r.difficulty, errors: r.errors, witnessStatus: r.witnessRecord.status })), verificationId: id, traceId: row.trace.at(-1)?.id ?? id, outcome: row.outcome, ...(attempt && challenge ? { challenge: { challengeId: challenge.id, operation: challenge.operation, prompt: challenge.prompt, visibleTests: challenge.visibleExamples, ...attempt } } : {}), ...(viva ? { viva } : {}), ...(parameters ? { parameters } : {}), ...(rag ? { rag: rag.summary } : {}), ...(reasons ? { scoreReasons: reasons } : {}), trace: row.trace });
 }

@@ -7,7 +7,8 @@ import { parameterSummary, type WorkParameter } from "../../../../lib/parameters
 import { assessViva, nextVivaQuestion, VIVA_QUESTIONS, type VivaTurn } from "../../../../lib/viva.ts";
 import type { VivaSeeds } from "../../../../lib/github.ts";
 import { issueProofCard } from "../../../../lib/finish.ts";
-import { consumeTokenDb, recordAudit, recordReviewCase, recordVerification } from "../../../../lib/db.ts";
+import { consumeTokenDb, loadRagChunks, recordAudit, recordReviewCase, recordVerification } from "../../../../lib/db.ts";
+import { evidencePackText, retrieveEvidence, type EmbeddingSource, type RagChunk } from "../../../../lib/rag.ts";
 import { createHash } from "node:crypto";
 import { accountFromRequest } from "../../../../lib/auth.ts";
 export const maxDuration = 60;
@@ -35,8 +36,25 @@ export async function POST(request: Request): Promise<Response> {
   if (payload.subject !== subject) return errorResponse(403, "forbidden", "Verification belongs to another student.");
   const seeds = payload.seeds as VivaSeeds;
   const turns: VivaTurn[] = parsed.value.turns;
+  // RAG grounding: fresh retrieval from Neon chunks against the
+  // student's last answer; signed-token packs are the fallback.
+  const verificationId = parsed.value.verificationId;
+  const ragToken = (payload.rag ?? {}) as { stagePacks?: string[]; assessmentPack?: string };
+  async function ragPackFor(query: string, fallback?: string): Promise<string | undefined> {
+    try {
+      const stored = await loadRagChunks(verificationId);
+      if (stored) {
+        const index = { chunks: stored.chunks as RagChunk[], embeddingSource: stored.embeddingSource as EmbeddingSource, documentCount: 0 };
+        const evidence = await retrieveEvidence(index, query, 4);
+        if (evidence.length) return evidencePackText(evidence);
+      }
+    } catch (error) { console.error("rag retrieval failed", error); }
+    return fallback;
+  }
   if (turns.length < VIVA_QUESTIONS) {
-    const next = await nextVivaQuestion(turns.length, seeds, turns);
+    const pack = await ragPackFor(`${turns.at(-1)?.answer ?? ""} ${seeds.project} implementation decisions bugs tests`,
+      ragToken.stagePacks?.[turns.length]);
+    const next = await nextVivaQuestion(turns.length, seeds, turns, pack);
     return json({ viva: { question: next.question, step: turns.length + 1, total: VIVA_QUESTIONS, source: next.source, ...(next.model ? { model: next.model } : {}) } });
   }
   // Final answer: single-use token, cross-instance.
@@ -54,7 +72,8 @@ export async function POST(request: Request): Promise<Response> {
   const skill = String(payload.skill ?? "Software development");
   const parameters = Array.isArray(payload.parameters) ? payload.parameters as WorkParameter[] : undefined;
   const reasons = Array.isArray(payload.scoreReasons) ? payload.scoreReasons.map(String) : undefined;
-  const assessment = await assessViva(turns, seeds);
+  const assessmentPack = await ragPackFor(turns.map((t) => t.answer).join(" "), ragToken.assessmentPack);
+  const assessment = await assessViva(turns, seeds, assessmentPack);
   const explanation = turns.map((t, i) => `Q${i + 1}: ${t.question}\nA${i + 1}: ${t.answer}`).join("\n");
   const metrics = calculateMetrics({ skillId: skill, records, asOf: new Date().toISOString(), liveChallenge: { score: assessment.score, confidence: 0.9, evidenceReferences: ["viva:own-work"] } });
   const integrityRecords = records.map((r, i) => ({ ...r, id: `github-${i}`, witnessStatus: r.witnessRecord.status, edited: undefined, revisionCount: undefined }));
@@ -67,7 +86,7 @@ export async function POST(request: Request): Promise<Response> {
     evidenceScore: metrics.skillEvidence.aggregateScore ?? 0,
     evidenceConfidence: metrics.evidenceConfidence.score,
     challengeScore: assessment.score, explanation,
-    parameterSummary: parameters ? parameterSummary(parameters) : undefined,
+    parameterSummary: parameters ? parameterSummary(parameters) : undefined, ragEvidence: assessmentPack,
   }, parsed.value.verificationId);
   const interruptions = (resumed as unknown as { __interrupt__?: Array<{ value?: { kind?: string } }> }).__interrupt__;
   const retryRequired = interruptions?.some((item) => item.value?.kind === "challenge_required") ?? false;

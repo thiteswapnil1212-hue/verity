@@ -281,6 +281,27 @@ export type RagPacks = {
   assessmentPack: string;
 };
 
+/** Citation validation: model text may only cite [E1]..[En] that were
+ *  actually in the retrieved pack. Invented citations are stripped so
+ *  a rationale never points at evidence that was not supplied. */
+export function citationCountInPack(pack: string | undefined): number {
+  if (!pack) return 0;
+  const found = [...pack.matchAll(/^\[E(\d+)\]/gmu)].map((m) => Number(m[1]));
+  return found.length ? Math.max(...found) : 0;
+}
+export function validateCitations(text: string, pack: string | undefined): string {
+  const max = citationCountInPack(pack);
+  return text.replace(/\[E(\d+)\]/gu, (whole, n: string) =>
+    Number(n) >= 1 && Number(n) <= max ? whole : "").replace(/ {2,}/gu, " ").trim();
+}
+export function validateEvidenceReferences(refs: readonly string[], pack: string | undefined): string[] {
+  const max = citationCountInPack(pack);
+  return refs.filter((ref) => {
+    const m = /^\[?E(\d+)\]?$/u.exec(ref.trim());
+    return !m || (Number(m[1]) >= 1 && Number(m[1]) <= max);
+  });
+}
+
 export const VIVA_STAGE_QUERIES = [
   "what the project does, who it is for, main features and purpose",
   "architecture choices, tools, libraries, design decisions and why",

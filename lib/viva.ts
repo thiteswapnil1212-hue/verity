@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { runStructured } from "./llm.ts";
 import type { VivaSeeds } from "./github.ts";
+import { validateCitations } from "./rag.ts";
 
 /** Own-work viva: 5 short sequential questions about the student's own
  *  project. Each next question follows from the previous answer. An LLM
@@ -70,7 +71,7 @@ export async function nextVivaQuestion(
     `Evidence-grounded only: never invent a repo, commit or PR. If the evidence pack has nothing for this stage, ask about the project generally and do not pretend otherwise. ` +
     `Using AI tools is not a weakness and must not be treated as one. Plain English, answerable in 2-3 lines by the person who really built it.`);
   if (result.status === "unavailable") return { question: fallback, source: "rules" };
-  return { question: result.value.question, source: "ai", model: result.model };
+  return { question: validateCitations(result.value.question, ragEvidence) || fallback, source: "ai", model: result.model };
 }
 
 const VivaAssessmentSchema = z.object({
@@ -118,5 +119,5 @@ export async function assessViva(
   // Blend so neither side alone decides: the deterministic rubric keeps
   // empty answers from passing, the model judges real understanding.
   const score = deterministic * 0.4 + result.value.explanationScore * 0.6;
-  return { score, rationale: result.value.rationale, source: "ai", model: result.model };
+  return { score, rationale: validateCitations(result.value.rationale, ragEvidence) || "Answers assessed against the retrieved work evidence.", source: "ai", model: result.model };
 }

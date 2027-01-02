@@ -1539,3 +1539,13 @@ small,.muted{color:var(--muted)}
 .lp-hero-info b{flex-direction:column;align-items:flex-start;gap:10px}
 .lp-hero-info b{display:block}
 .lp-hero-info b svg{display:block;margin-bottom:10px}
+
+/* Proof card front: 5-second recruiter scan */
+.card-front-strip{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin:14px 0;font-size:14px;font-weight:650;color:var(--ink2)}
+.status-pill{background:var(--accent-soft,#eef6e4);border:1px solid var(--line2);border-radius:999px;padding:5px 12px;color:var(--accent-deep,#2f5d1e)}
+.card-kpis{margin:6px 0 12px}
+.card-method{font-size:14px;margin:0 0 14px}
+.evidence-cols{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:0 0 16px}
+.evidence-cols h4{margin:0 0 6px;font-size:15px}
+.evidence-cols .proves{margin:0}
+@media(max-width:640px){.evidence-cols{grid-template-columns:1fr}.card-kpis{grid-template-columns:1fr}}

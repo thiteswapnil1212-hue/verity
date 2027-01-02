@@ -13,7 +13,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!credential) return errorResponse(404, "not_found", "Credential not found.");
   const identityPayload = parsed.value.identityToken ? await verifyStatelessToken(parsed.value.identityToken, "identity_claim") : undefined;
   const owner = apiState.credentialOwners.get(credential.id) ?? (typeof identityPayload?.owner === "string" ? identityPayload.owner : undefined) ?? (credential.pseudonymousSubject === student ? student : undefined);
-  if (owner !== student) return errorResponse(403, "forbidden", "Credential belongs to another student.");
+  if (owner !== student && !(owner?.startsWith("sample:") && owner.endsWith(`:${student}`))) return errorResponse(403, "forbidden", "Credential belongs to another student.");
   const rows = await listAuditForCredential(credential.id);
   const events = (rows ?? []).map((r) => ({
     event: r.event,

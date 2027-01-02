@@ -7,8 +7,8 @@ import { parameterSummary, type WorkParameter } from "../../../../lib/parameters
 import { assessViva, nextVivaQuestion, VIVA_QUESTIONS, type VivaTurn } from "../../../../lib/viva.ts";
 import type { VivaSeeds } from "../../../../lib/github.ts";
 import { issueProofCard } from "../../../../lib/finish.ts";
-import { consumeTokenDb, isDatabaseConfigured, loadRagChunks, recordAudit, recordReviewCase, recordVerification } from "../../../../lib/db.ts";
-import { evidencePackText, retrieveEvidence, type EmbeddingSource, type RagChunk } from "../../../../lib/rag.ts";
+import { consumeTokenDb, isDatabaseConfigured, loadRagChunks, ragVectorInfo, recordAudit, recordReviewCase, recordVerification, searchRagChunksByVector } from "../../../../lib/db.ts";
+import { embedTexts, evidencePackText, rankVectorCandidates, retrieveEvidence, type EmbeddingSource, type RagChunk } from "../../../../lib/rag.ts";
 import { createHash } from "node:crypto";
 import { accountFromRequest } from "../../../../lib/auth.ts";
 export const maxDuration = 60;
@@ -42,6 +42,20 @@ export async function POST(request: Request): Promise<Response> {
   const ragToken = (payload.rag ?? {}) as { stagePacks?: string[]; assessmentPack?: string };
   async function ragPackFor(query: string, fallback?: string): Promise<string | undefined> {
     try {
+      // Phase 2: pgvector nearest-neighbour search in Neon first.
+      // Undefined/empty means unavailable or no match — fall through
+      // to loading chunks and scoring in memory, then token packs.
+      const info = await ragVectorInfo(verificationId);
+      if (info) {
+        const { vectors, source } = await embedTexts([query], info.embeddingSource as EmbeddingSource);
+        if (vectors[0]?.length === info.dims) {
+          const candidates = await searchRagChunksByVector(verificationId, vectors[0], source, 24);
+          if (candidates?.length) {
+            const evidence = rankVectorCandidates(candidates as (RagChunk & { vectorScore: number })[], query, 4);
+            if (evidence.length) return evidencePackText(evidence);
+          }
+        }
+      }
       const stored = await loadRagChunks(verificationId);
       if (stored) {
         const index = { chunks: stored.chunks as RagChunk[], embeddingSource: stored.embeddingSource as EmbeddingSource, documentCount: 0 };

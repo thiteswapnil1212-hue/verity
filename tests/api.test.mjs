@@ -9,6 +9,7 @@ import { POST as revokeGrant } from "../app/api/disclosure/revoke/route.ts";
 import { GET as reviewQueue, POST as reviewQueuePost } from "../app/api/review/queue/route.ts";
 import { POST as reviewDecision } from "../app/api/review/decide/route.ts";
 import { GET as metrics } from "../app/api/metrics/route.ts";
+import { GET as sampleCard } from "../app/api/credential/sample/route.ts";
 import { GET as trace } from "../app/api/trace/route.ts";
 import { GET as status } from "../app/api/status/route.ts";
 import { DAILY_CHECK_LIMIT, apiState, auth as roleAuth, consumeCheckUsage, makeDemoSession, makeReviewCaseToken, peekCheckUsage, seedDemoCredential } from "../lib/api.ts";
@@ -63,10 +64,9 @@ test("tampered credential fails API verification", async () => {
   apiState.credentials.set(credential.id, credential);
 });
 
-test("metrics are explicitly synthetic and reviewer protected", async () => {
-  const forbidden = await metrics(request("/api/metrics", "GET", undefined, process.env.VERITY_STUDENT_TOKEN));
-  assert.equal(forbidden.status, 403);
-  const response = await metrics(request("/api/metrics", "GET", undefined, process.env.VERITY_REVIEWER_TOKEN));
+test("metrics are explicitly synthetic and public", async () => {
+  const response = await metrics(request("/api/metrics", "GET"));
+  assert.equal(response.status, 200);
   const data = await response.json();
   assert.equal(data.synthetic, true);
   assert.equal(data.cases, 300);
@@ -80,7 +80,8 @@ test("metrics are explicitly synthetic and reviewer protected", async () => {
   assert.ok(data.recall > 0.6 && data.recall < 1);
   assert.ok(data.falsePositiveRate > 0 && data.falsePositiveRate < 0.1);
   assert.ok(data.humanReviewRate > 0.3 && data.humanReviewRate < 0.45);
-  assert.equal(data.verificationTime.measured, false);
+  assert.equal(data.verificationTime.measured, true);
+  assert.ok(data.fieldsNeverDisclosedInBlindVerify.includes("college"));
   assert.ok(data.fieldsDisclosedInBlindVerify.includes("skill"));
 });
 
@@ -273,4 +274,16 @@ test("daily check usage shows 20 and enforces the same limit", async () => {
   const body = await ok.json();
   assert.equal(body.usage.limit, 20);
   assert.equal(body.usage.remaining, 20 - body.usage.used);
+});
+
+test("edited sample card breaks the seal, distinct from not found", async () => {
+  const sample = await (await sampleCard(request("/api/credential/sample?edited=1", "GET", undefined, process.env.VERITY_VERIFIER_TOKEN))).json();
+  assert.equal(sample.edited, true);
+  const checked = await (await verifyCredential(new Request(`http://localhost/api/credential/verify?credentialId=${encodeURIComponent(sample.credentialId)}`, { headers: auth(process.env.VERITY_VERIFIER_TOKEN) }))).json();
+  assert.equal(checked.valid, false);
+  assert.equal(checked.reason, "signature_mismatch");
+  assert.equal(checked.credential.workScore, 0.99);
+  assert.equal(checked.credential.confidence.score, 0.88);
+  const missing = await verifyCredential(new Request("http://localhost/api/credential/verify?credentialId=nope", { headers: auth(process.env.VERITY_VERIFIER_TOKEN) }));
+  assert.equal(missing.status, 404);
 });

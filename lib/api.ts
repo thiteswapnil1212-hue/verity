@@ -77,7 +77,25 @@ export async function seedDemoCredential(): Promise<Credential | undefined> {
   const signingSecret = runtime.process?.env?.VERITY_SIGNING_SECRET;
   if (!signingSecret || signingSecret.length < 32) return undefined;
   const { signCredential } = await import("./credential.ts");
-  const credential = await signCredential({ id: "demo-credential-v1", issuer: "Verity", pseudonymousSubject: "subject-genuine-demo", skill: "Python programming", workScore: 0.83, evidencePeriod: { start: new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10), end: new Date().toISOString().slice(0, 10) }, confidence: { score: 0.88, band: "high", factors: ["synthetic_demo"] }, integrityStatus: "low", issuedAt: new Date().toISOString(), expiresAt: "2030-01-01T00:00:00.000Z", version: "demo-v1" });
+  const credential = await signCredential({ id: "demo-credential-v1", issuer: "Verity", pseudonymousSubject: "subject-genuine-demo", skill: "Python programming", workScore: 0.83,
+    evidencePeriod: { start: new Date(Date.now() - 89 * 86_400_000).toISOString().slice(0, 10), end: new Date().toISOString().slice(0, 10) },
+    parameters: [
+      { label: "Steady work", score: 0.86, evidence: "Example record: work spread across many days in 90.", reason: "Work is spread over many days, not dumped in one go." },
+      { label: "Clear commit messages", score: 0.88, evidence: "Example record: commit messages say what changed.", reason: "Commit messages mostly say what changed and why." },
+      { label: "Mistakes fixed", score: 0.78, evidence: "Example record: bug-fix commits appear through the window.", reason: "The record shows real bugs being found and fixed." },
+      { label: "Working with others", score: 0.74, evidence: "Example record: pull requests and reviews with other people.", reason: "Pull requests and reviews show work with other people." },
+      { label: "Finished projects", score: 0.9, evidence: "Example record: main projects carry a README and tests.", reason: "Main projects explain themselves and carry tests." },
+      { label: "Recent work", score: 0.95, evidence: "Example record: latest work is current.", reason: "Work is current, not only from long ago." },
+      { label: "Range of projects", score: 0.8, evidence: "Example record: several projects in more than one language.", reason: "Several own projects across more than one language." },
+      { label: "Work in steady pieces", score: 0.84, evidence: "Example record: work arrives in steady pieces.", reason: "Work arrives in steady pieces, not one big dump." },
+      { label: "Fixes after mistakes", score: 0.78, evidence: "Example record: fixes follow mistakes in the record.", reason: "Mistakes are followed by visible fixes." },
+      { label: "Work in other projects", score: 0.7, evidence: "Example record: pull requests in other people's projects.", reason: "Pull requests in other people's projects show work beyond own repos." },
+      { label: "Human time pattern", score: 0.88, evidence: "Example record: work times vary through the day.", reason: "Work times vary like a real person's day." },
+      { label: "Work growing over time", score: 0.85, evidence: "Example record: recent weeks match earlier weeks.", reason: "Recent work is as strong as or stronger than earlier work." },
+    ],
+    scoreReasons: ["Example card — not a real student. A real card carries the same 12 parameters and reasons from checked work."],
+    confidence: { score: 0.88, band: "high", factors: ["synthetic_demo"] }, integrityStatus: "low", issuedAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString(), version: "demo-v1" });
   apiState.credentials.set(credential.id, credential);
   apiState.credentialOwners.set(credential.id, "student-demo");
   apiState.identities.set(credential.pseudonymousSubject, { pseudonymousSubject: credential.pseudonymousSubject, displayName: "Sample student (example)" });

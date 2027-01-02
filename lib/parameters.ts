@@ -90,7 +90,7 @@ export function calculateWorkParameters(records: readonly ActivityRecord[], deta
 /** Plain reasons for the headline scores — why work/trust is not higher. */
 export function scoreReasons(parameters: readonly WorkParameter[], activeDays: number, confidence: number): string[] {
   const reasons: string[] = [];
-  if (activeDays < 10) reasons.push(`Confidence is ${pct(confidence)} because only ${activeDays} active days were visible in 90 — the work can be genuine, the record is just thin. Private work is not counted.`);
+  if (activeDays < 10) reasons.push(`Record completeness is ${pct(confidence)} because only ${activeDays} active days were visible in 90 — the work can be genuine, the record is just thin. Private work is not counted.`);
   const weakest = [...parameters].sort((a, b) => a.score - b.score).slice(0, 2).filter((p) => p.score < 0.65);
   for (const p of weakest) reasons.push(`${p.label} is ${pct(p.score)}: ${p.reason}`);
   if (reasons.length === 0) reasons.push("No weak area stood out — the visible record is steady, recent and explained.");

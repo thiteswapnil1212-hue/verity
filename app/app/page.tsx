@@ -29,7 +29,7 @@ const agentSource = (t: Json | undefined) => {
   if (!t) return "";
   const d = obj(t.details);
   if (text(t.event) === "llm_unavailable") return "Built-in rules — AI models were busy, so fixed rules decided. No AI claim here.";
-  if (d.provider) return `AI agent · ${text(d.provider) === "groq" ? "Groq" : "Gemini"} / ${text(d.model)}`;
+  if (d.provider) return "Checked by an AI agent";
   return "";
 };
 const recommendationText = (v: unknown) => ({ proceed: "Said: enough work, go ahead.", collect_more: "Said: more work evidence is needed.", clear: "Said: no machine pattern, clear.", deeper_check: "Said: look closer before deciding.", pass: "Said: live answer matches the work.", retry_different_task: "Said: answer was unclear, ask a different question.", human_review: "Said: send this to a person." } as Record<string,string>)[text(v)] ?? "";
@@ -50,11 +50,22 @@ const obj = (v: unknown): Json => v && typeof v === "object" && !Array.isArray(v
 const icon = (path: string) => (
   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>
 );
+const GithubMark = () => (
+  <svg className="gh-mark" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.17c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.75 2.69 1.25 3.34.95.1-.74.4-1.25.72-1.53-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 1.28.41.36.78 1.06 0 2.14v3.17c0 .31.21.67.8.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
+);
+const ShieldMark = ({ bad = false }: { bad?: boolean }) => (
+  <span className={`verdict-icon ${bad ? "bad" : "good"}`} aria-hidden="true">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z" />{bad ? <path d="M9.5 9.5l5 5M14.5 9.5l-5 5" /> : <path d="M9 11.5l2 2 4-4.5" />}</svg>
+  </span>
+);
+const VerifiedBadge = () => (
+  <span className="verified-badge"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z" /><path d="M9 11.5l2 2 4-4.5" /></svg>Verity checked</span>
+);
 const portalIcons: Record<string, string> = {
   account: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
   recruiter: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z M21 21l-4.3-4.3",
-  student: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
-  employer: "M3 21h18 M5 21V7l7-4 7 4v14 M9 21v-6h6v6",
+  student: "M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z M9 11.5l2 2 4-4.5",
+  employer: "M3 7V5a2 2 0 0 1 2-2h2 M17 3h2a2 2 0 0 1 2 2v2 M21 17v2a2 2 0 0 1-2 2h-2 M7 21H5a2 2 0 0 1-2-2v-2 M7 12h10",
   reviewer: "M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z M9 11.5l2 2 4-4.5",
   metrics: "M4 20V10 M10 20V4 M16 20v-7 M22 20H2",
 };
@@ -71,8 +82,8 @@ const paramVerdict = (p: Json) => text(p.evidence).startsWith("NOT OBSERVED") ? 
   : typeof p.score !== "number" ? "—"
   : p.score >= 0.75 ? "Strong" : p.score >= 0.5 ? "Okay" : p.score >= 0.3 ? "Weak" : "Very weak";
 const methodText = (cred: Json) => arr(cred.parameters).length > 0
-  ? "90-day work record · 12 parameters · 5-question live viva"
-  : "Work record · live answers checked";
+  ? "90-day work record · 12 parameters · 5 viva questions answered"
+  : "30-day sample record · 1 live question answered";
 function CardFront({ cred, nameLabel }: { cred: Json; nameLabel: string }) {
   const params = arr(cred.parameters).filter((p) => typeof p.score === "number");
   const sorted = [...params].sort((a, b) => Number(b.score) - Number(a.score));
@@ -106,7 +117,11 @@ async function downloadCard(cred: Json, nameLabel: string, format: "png" | "pdf"
   const ink = "#101613", muted = "#5b665e", lime = "#8fce2e", paper = "#f8f7f2";
   x.fillStyle = paper; x.fillRect(0, 0, W, H);
   x.fillStyle = ink; x.fillRect(0, 0, W, 14);
-  x.fillStyle = ink; x.font = "700 34px Satoshi, sans-serif"; x.fillText("Verity — proof card", 56, 84);
+  x.strokeStyle = ink; x.lineWidth = 5; x.beginPath();
+  x.moveTo(82, 42); x.lineTo(108, 51); x.lineTo(108, 74); x.quadraticCurveTo(108, 96, 82, 106); x.quadraticCurveTo(56, 96, 56, 74); x.lineTo(56, 51); x.closePath(); x.stroke();
+  x.strokeStyle = "#65a30d"; x.lineWidth = 7; x.lineCap = "round"; x.lineJoin = "round"; x.beginPath();
+  x.moveTo(68, 74); x.lineTo(78, 84); x.lineTo(97, 62); x.stroke();
+  x.fillStyle = ink; x.font = "700 34px Satoshi, sans-serif"; x.fillText("Verity — proof card", 128, 84);
   x.font = "600 22px Satoshi, sans-serif"; x.fillStyle = muted;
   x.fillText(`Valid until ${fmtDate(cred.expiresAt)} · ${nameLabel}`, 56, 122);
   x.fillStyle = ink; x.font = "700 52px Satoshi, sans-serif"; x.fillText(text(cred.skill), 56, 196);
@@ -220,7 +235,12 @@ export default function Home() {
     else if (tabParam) { params.set("tab", "student"); window.history.replaceState(null, "", `${window.location.pathname}?${params}`); setTab("student"); }
     const card = params.get("card"); if (card) { setCredentialId(card); setSharedCard(card); setTab("employer"); }
     try { const saved = JSON.parse(sessionStorage.getItem("verity-viva-resume") ?? "null") as Json | null;
-      if (saved && obj(saved.viva).token && obj(saved.run).verificationId) { setRun(obj(saved.run)); setViva(obj(saved.viva)); setVivaTurns(arr(saved.turns)); setTab("student"); setNotice("Welcome back — your questions are right where you left them."); } } catch { /* fresh start */ }
+      if (saved && obj(saved.viva).token && obj(saved.run).verificationId) { setRun(obj(saved.run)); setViva(obj(saved.viva)); setVivaTurns(arr(saved.turns)); setTab("student"); setNotice("Welcome back — your questions are right where you left them."); }
+      else { const cardSaved = JSON.parse(sessionStorage.getItem("verity-card-resume") ?? "null") as Json | null;
+        if (cardSaved && obj(obj(cardSaved.run).credential).id) { setRun(obj(cardSaved.run)); setCredentialId(text(cardSaved.credentialId)); setIdentityToken(text(cardSaved.identityToken)); if (!card) setTab("student"); }
+        const form = JSON.parse(sessionStorage.getItem("verity-form") ?? "null") as Json | null;
+        if (form) { if (typeof form.githubUsername === "string") setGithubUsername(form.githubUsername); if (typeof form.studentName === "string") setStudentName(form.studentName); } }
+    } catch { /* fresh start */ }
   }, []);
   async function loadMe() { try { const d = await api("/api/auth/me", ""); setMe(d); setAccount(obj(d.account).id ? obj(d.account) : null);
     if (obj(d.account).role === "student") { setStudentName(typeof obj(d.account).displayName === "string" ? text(obj(d.account).displayName) : ""); setGithubUsername(typeof obj(d.account).githubUsername === "string" ? text(obj(d.account).githubUsername) : ""); } } finally { setAuthLoading(false); } }
@@ -248,7 +268,9 @@ export default function Home() {
   useEffect(() => { try {
       if (viva && run) sessionStorage.setItem("verity-viva-resume", JSON.stringify({ run, viva, turns: vivaTurns }));
       else if (!viva && run) sessionStorage.removeItem("verity-viva-resume");
-    } catch { /* resume is best-effort */ } }, [viva, run, vivaTurns]);
+      if (run && obj(run.credential).id) sessionStorage.setItem("verity-card-resume", JSON.stringify({ run, credentialId, identityToken }));
+    } catch { /* resume is best-effort */ } }, [viva, run, vivaTurns, credentialId, identityToken]);
+  useEffect(() => { try { sessionStorage.setItem("verity-form", JSON.stringify({ githubUsername, studentName })); } catch { /* best-effort */ } }, [githubUsername, studentName]);
   const vivaRef = useRef<HTMLElement | null>(null);
   useEffect(() => { if (viva) vivaRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [viva?.question]);
   useEffect(() => {
@@ -386,9 +408,9 @@ export default function Home() {
     return [recommendationText(obj(t.details).recommendation), agentSource(t)].filter(Boolean).join(" ");
   };
   const checkers = [
-    { name: "Agent 1 · Evidence — enough work?", warn: false, waiting: !run, body: run ? `${activeDays} active day${activeDays === 1 ? "" : "s"} in the last 90 days${activeDays ? `: ${evidence.filter((e) => Number(e.tasks) > 0).slice(0, 6).map((e) => `${fmtDate(e.date)} (${text(e.tasks)} task${Number(e.tasks) === 1 ? "" : "s"})`).join(", ")}${activeDays > 6 ? ", and more" : ""}` : ""}. ${activeDays < 5 ? (hasCard ? "That is thin evidence on its own, so confidence stays low — the card was issued only because the live answer proved ownership and no machine pattern was found." : "That is thin evidence, so confidence stays low — it is not treated as a machine pattern.") : "Enough to check properly."}` : "Waiting for the work record.", source: agentLine("evidence") },
+    { name: "Agent 1 · Evidence — enough work?", warn: text(obj(agentEvent("evidence")?.details).recommendation) === "collect_more", waiting: !run, body: run ? `${activeDays} active day${activeDays === 1 ? "" : "s"} in the last 90 days${activeDays ? `: ${evidence.filter((e) => Number(e.tasks) > 0).slice(0, 6).map((e) => `${fmtDate(e.date)} (${text(e.tasks)} task${Number(e.tasks) === 1 ? "" : "s"})`).join(", ")}${activeDays > 6 ? ", and more" : ""}` : ""}. ${activeDays < 5 ? (hasCard ? "That is thin evidence on its own, so confidence stays low — the card was issued only because the live answer proved ownership and no machine pattern was found." : "That is thin evidence, so confidence stays low — it is not treated as a machine pattern.") : "Enough to check properly."}` : "Waiting for the work record.", source: agentLine("evidence") },
     { name: "Agent 2 · Integrity — copied or automated?", warn: text(integrity.risk) !== "low", waiting: !run, body: !run ? "Waiting." : integrityReasons.length ? integrityReasons.map(reasonText).join(". ") + "." : "No copy or machine pattern found.", source: agentLine("integrity") },
-    { name: "Agent 3 · Assessment — really yours?", warn: false, waiting: !hasCard && !agentEvent("assessment"), body: hasCard ? "Own-work questions answered well — the work is really theirs." : viva ? "Five questions about your own project, below. This agent judges your answers." : challenge ? "One live question remains, below. This agent judges your answer." : run?.outcome === "human_review" ? "Not reached — the Captain sent the case to a person first." : "Waiting for the live question.", source: agentLine("assessment") },
+    { name: "Agent 3 · Assessment — really yours?", warn: false, waiting: !hasCard && !agentEvent("assessment"), body: hasCard ? (run?.source === "github" ? "5 viva questions about their own project answered well — the work is really theirs." : "1 live question answered well — the sample work checks out.") : viva ? "Five questions about your own project, below. This agent judges your answers." : challenge ? "One live question remains, below. This agent judges your answer." : run?.outcome === "human_review" ? "Not reached — the Captain sent the case to a person first." : "Waiting for the live question.", source: agentLine("assessment") },
   ];
   const captainRoute = hasCard ? "card" : (challenge || viva) ? "question" : run?.outcome === "human_review" ? "review" : "";
 
@@ -399,24 +421,16 @@ export default function Home() {
         <div className="brand-name">Verity</div>
       </a>
       <nav className="topnav" aria-label="Main">
-        <div className="nav-group" role="group" aria-label="For students">
-          <span className="nav-group-label">Student</span>
-          {[["student", "My verification"], ["account", "My profile"]].map(([id, label]) =>
-            <button key={id} aria-selected={tab === id} onClick={() => switchTab(id)}>{icon(portalIcons[id])}{label}</button>)}
-        </div>
-        <div className="nav-group" role="group" aria-label="For recruiters">
-          <span className="nav-group-label">Recruiter</span>
-          {[["recruiter", "Find students"], ["employer", "Verify a card"]].map(([id, label]) =>
+        <div className="nav-group" role="group" aria-label="Main screens">
+          {(text(account?.role) === "recruiter"
+            ? [["recruiter", "Find students"], ["employer", "Verify a card"], ["account", "My profile"]]
+            : [["student", "My verification"], ["account", "My profile"], ["employer", "Verify a card"]]
+          ).map(([id, label]) =>
             <button key={id} aria-selected={tab === id} onClick={() => switchTab(id)}>{icon(portalIcons[id])}{label}</button>)}
         </div>
       </nav>
       <div className="topbar-right">
         <span className="synthetic"><span className={`dot ${status && obj(status.llm).configured ? "on" : ""}`} />{githubUsername.trim() || run?.source === "github" ? "Real public GitHub work" : "Verified work records"}</span>
-        <details className="reviewer-access"><summary>Reviewer</summary>
-          <nav className="demo-tabs" aria-label="Reviewer tools">
-            {[["reviewer", "Review queue"], ["metrics", "How we test"]].map(([id, label]) =>
-              <button key={id} aria-selected={tab === id} onClick={() => switchTab(id)}>{icon(portalIcons[id])}{label}</button>)}
-          </nav></details>
         <button className="account-btn" aria-selected={tab === "account"} onClick={() => switchTab("account")}>{icon(portalIcons.account)}{authLoading ? "Account" : account ? text(account.displayName) || "My profile" : "Sign in"}</button>
       </div>
     </header>
@@ -436,21 +450,21 @@ export default function Home() {
       {tab === "student" && <div className={`grid stage-${busy ? "working" : run ? "result" : "info"}`}>
         <section className="panel" aria-labelledby="start-h"><h2 id="start-h">Connect your work</h2>
           <p className="sub">Connect your real public GitHub work. Recruiters see the work, never your username.</p>
-          <label htmlFor="github-username">GitHub username <span className="hint">(coding work — recruiters never see it)</span></label>
+          <label htmlFor="github-username"><GithubMark />GitHub username <span className="hint">(coding work — recruiters never see it)</span></label>
           <input id="github-username" value={githubUsername} maxLength={39} onChange={(e) => { setGithubUsername(e.target.value); setPersona(""); }} placeholder="e.g. your-github-name" autoComplete="off" />
           <p className="hint">GitHub is Verity's work-record source today. Only your public work is read, with your permission: 90 days of activity plus your README, code, commits and pull requests, so agents judge the real work, not just counts.</p>
           {githubUsername.trim() && <p className="hint">We check this public work directly. Please enter your own GitHub username — ownership is not separately verified.</p>}
           <label htmlFor="student-name">Your name <span className="hint">(recruiters cannot see it until you reveal it)</span></label>
           <input id="student-name" value={studentName} maxLength={60} onChange={(e) => setStudentName(e.target.value)} placeholder="Your name" autoComplete="name" />
-          <details className="more-cases reviewer-cases"><summary>Reviewer access — evaluation cases</summary>
+          {tokens.reviewer && <details className="more-cases reviewer-cases"><summary>Evaluation cases (reviewer)</summary>
             <p className="hint">Labelled synthetic cases for reviewers and evaluation only. Students connect real GitHub work above.</p>
             <div className="personas">{[...mainPersonas, ...morePersonas].map(([id, label, desc]) =>
               <button key={id} className="persona" aria-pressed={persona === id} onClick={() => selectPersona(id)}><span className="persona-copy"><b>{label}</b><span>{desc}</span></span></button>)}</div>
-          </details>
+          </details>}
           {!!obj(me?.card).credentialId && !hasCard && <div className="notice ok" role="status"><span><b>You are already verified.</b> Your current card shows Work {pct(obj(me?.card).workScore)}, valid until {fmtDate(obj(me?.card).expiresAt)}. Checking again only replaces it if a new card is issued — the old card and its score stay live until then, so a lower re-check never silently changes what recruiters see.</span></div>}
           <label className="consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> I agree to share this work history for verification. My name and GitHub username stay hidden until I choose to reveal my name.</label>
-          <button className="btn big" disabled={!!busy || !tokens.student || !consent || (!githubUsername.trim() && !persona)} onClick={() => act("start", start)}>{busy === "start" ? <><span className="spinner" />Checking your work…</> : githubUsername.trim() ? "Check my GitHub work" : persona ? "Check evaluation case" : "Enter your GitHub username"}</button>
-          <p className="hint">Takes about a minute. Nothing is shared without your permission.</p>
+          <button className="btn big" disabled={!!busy || !tokens.student || !consent || (!githubUsername.trim() && !persona)} onClick={() => act("start", start)}>{busy === "start" ? <><span className="spinner" />Checking your work…</> : persona ? "Check evaluation case" : "Check my GitHub work"}</button>
+          <p className="hint">{!githubUsername.trim() && !persona ? "Enter your GitHub username above to begin. " : !consent ? "Tick the permission box above to begin. " : ""}Takes about a minute. Nothing is shared without your permission.</p>
           <div className="flow-next"><h3>What happens next</h3><ol>
             <li><span>1</span><div><b>Agents check your work</b><p>90 days of public GitHub work, counted on 12 parameters.</p></div></li>
             <li><span>2</span><div><b>Answer 5 questions</b><p>Short questions about your own project. Each follows your answer.</p></div></li>
@@ -466,13 +480,18 @@ export default function Home() {
                 : [["Agent 3 · Assessment", "Comparing your answer with your actual project — does the explanation match the work?"], ["Captain", "Choosing the next step from Agent 3 — card, another question, or human review."]]
               ).map(([name, what], i, all) => { const state = i < Math.min(workStep, all.length - 1) ? "done" : i === Math.min(workStep, all.length - 1) ? "active" : "queued"; return <li key={name} className={state} aria-current={state === "active" ? "step" : undefined}><span className="working-dot" aria-hidden="true">{state === "done" ? "✓" : ""}</span><div><b>{name} <small className="work-state">{state === "done" ? "done" : state === "active" ? "working now" : "next"}</small></b><p>{what}{state === "active" && <span className="typing" aria-hidden="true"><i /><i /><i /></span>}</p></div></li>; })}
             </ol>
+            {busy === "start" && githubUsername.trim() && <div className="rag-evidence" aria-label="Evidence being read"><span>Reading: README</span><span>Source code</span><span>Commits</span><span>Pull requests</span><span>90 days of activity</span></div>}
             <p className="hint" role="status">Step {Math.min(workStep + 1, busy === "start" ? 3 : 2)} of {busy === "start" ? 3 : 2} — this runs live, each agent answers in turn, then their decisions appear below. It can take up to a minute.</p>
           </section>}
           {!run && busy !== "start" && <section className="panel agents-preview" aria-label="Three AI agents"><h2>Three AI agents will speak here</h2><ol className="agent-preview-list"><li><span>1</span><div><b>Agent 1 · Evidence</b><p>Is there enough real work?</p></div></li><li><span>2</span><div><b>Agent 2 · Integrity</b><p>Does it look copied or automated?</p></div></li><li><span>3</span><div><b>Agent 3 · Assessment</b><p>Can you explain your own work live?</p></div></li></ol><p className="captain-preview"><b>Then the Captain chooses</b> — proof card, another question, or human review.</p></section>}
           {run && <>
             <section className="panel"><h2>What the three AI agents found</h2>
               <p className="sub"><b>{text(obj(run.persona).displayName)}</b> · {text(obj(run.persona).skill)} · {run.source === "github" ? "real public GitHub work, username hidden" : "sample work record"}</p>
-              {!!obj(run.rag).chunks && <p className="hint">Agents read {text(obj(run.rag).chunks)} evidence chunks from {text(obj(run.rag).documents)} of your public work documents — README, code, commits and pull requests — and cited that evidence. Repo names and file paths are never shared with recruiters.{Array.isArray(obj(run.rag).kindsNotObserved) && (obj(run.rag).kindsNotObserved as string[]).length ? ` Not observed: ${(obj(run.rag).kindsNotObserved as string[]).join(", ")}.` : ""}</p>}
+              {!!obj(run.rag).chunks && <><p className="hint">Evidence read before judging: {text(obj(run.rag).chunks)} chunks from {text(obj(run.rag).documents)} of your public work documents, retrieved and cited for every agent and viva question. Repo names and file paths stay with you — recruiters never see them.</p>
+              <div className="rag-evidence" aria-label="Evidence the agents read">
+                {(Array.isArray(obj(run.rag).kindsObserved) ? obj(run.rag).kindsObserved as string[] : []).map((k) => <span key={k}>✓ {({ readme: "README", code: "Source code", commit: "Commits", pull_request: "Pull requests", repo: "Project record" } as Record<string,string>)[k] ?? k}</span>)}
+                {(Array.isArray(obj(run.rag).kindsNotObserved) ? obj(run.rag).kindsNotObserved as string[] : []).map((k) => <span key={k} className="not-seen">Not observed: {({ readme: "README", code: "Source code", commit: "Commits", pull_request: "Pull requests", repo: "Project record" } as Record<string,string>)[k] ?? k}</span>)}
+              </div></>}
               <div className={`captain ${run.outcome === "human_review" && !hasCard ? "review" : ""}`}><small>Captain · chooses the next step</small><strong>{captainText}</strong><p>{captainWhy}</p>
                 <ol className="route" aria-label="Captain routing">{[["card", "Proof card"], ["question", "Another question"], ["review", "Human review"]].map(([id, label]) => <li key={id} className={captainRoute === id ? "chosen" : ""} aria-current={captainRoute === id ? "step" : undefined}>{captainRoute === id ? "→ " : ""}{label}</li>)}</ol>
                 <p className="route-note">Why this route: {captainRoute === "card" ? "work evidence was enough, no machine pattern held up, and ownership was proved live." : captainRoute === "question" ? "work evidence looks real, but ownership is not proved yet — so questions come before any card." : captainRoute === "review" ? "a concern or disagreement needs a person before any card can be issued." : "the agents speak first, then the Captain picks one route."} The agents recommend. The Captain routes. Score and card rules stay fixed in code — an AI agent alone cannot issue a card.</p></div>
@@ -519,7 +538,7 @@ export default function Home() {
               <label htmlFor="explanation">Explain your approach</label>
               <textarea id="explanation" value={explanation} onChange={(e) => setExplanation(e.target.value)} placeholder="In your own words: how did you solve it?" />
               <p className="hint">Your answer is checked automatically. A short explanation helps us understand your thinking.</p>
-              <button className="btn" disabled={!!busy || !timerReady || seconds === 0} onClick={() => act("challenge", submitChallenge, "challenge")}>{!timerReady ? "Start the timer first" : seconds === 0 ? "Time is up — start again" : busy === "challenge" ? <><span className="spinner" />Checking…</> : "Submit answer"}</button>
+              <button className="btn" disabled={!!busy || !timerReady || seconds === 0} onClick={() => act("challenge", submitChallenge, "challenge")}>{busy === "challenge" ? <><span className="spinner" />Checking…</> : "Submit answer"}</button>
             </section>}
             {viva && <section className="panel viva-panel" aria-labelledby="viva-h" ref={vivaRef}><div className="row between"><h2 id="viva-h">About your own work</h2>
               <span className="badge">Question {text(viva.step)} of {text(viva.total)}</span></div>
@@ -541,25 +560,26 @@ export default function Home() {
               <dl className="dl">
                 <dt>Work period</dt><dd>{fmtDate(obj(obj(run.credential).evidencePeriod).start)} to {fmtDate(obj(obj(run.credential).evidencePeriod).end)}</dd>
                 <dt>Why this score</dt><dd>{Array.isArray(obj(run.credential).scoreReasons) && (obj(run.credential).scoreReasons as string[]).length ? (obj(run.credential).scoreReasons as string[]).join(" ") : "Work, confidence and trust are shown separately above."}</dd>
-                <dt>Your name</dt><dd>{text(obj(run.persona).displayName)} — <b>Name hidden</b> from recruiters. No college, no GitHub username, no repo names are shared.</dd>
+                <dt>Your name</dt><dd>{["Your name", ""].includes(text(obj(run.persona).displayName)) ? "Not added yet — add it in My profile when you are ready to reveal it." : text(obj(run.persona).displayName)} — <b>Name hidden</b> from recruiters. No college, no GitHub username, no repo names are shared.</dd>
+                <dt>सारांश (Hindi)</dt><dd lang="hi">यह कार्ड आपके जाँचे गए कार्य का सार है। नाम तभी दिखेगा जब आप स्वयं अनुमति दें।</dd>
 </dl>
               {arr(obj(run.credential).parameters).length > 0 && <details className="access"><summary>Card detail — 12 parameters and score reasons</summary>
                 {Array.isArray(obj(run.credential).scoreReasons) && <ul className="proves">{(obj(run.credential).scoreReasons as string[]).map((r) => <li key={r}>{r}</li>)}</ul>}
                 <table><thead><tr><th>Parameter</th><th>Score</th><th>Evidence</th></tr></thead>
                 <tbody>{arr(obj(run.credential).parameters).map((p) => <tr key={text(p.label)}><td>{text(p.label)}</td><td><b>{paramVerdict(p)}</b> · {pct(p.score)}</td><td>{text(p.evidence)}<br /><span className="hint">{text(p.reason)}</span></td></tr>)}</tbody></table>
-                <h4>Understanding (live viva)</h4><p>{checkers[2].body} {checkers[2].source}</p>
+                <h4>{run.source === "github" ? "Understanding (5 viva questions answered)" : "Understanding (1 live question answered)"}</h4><p>{checkers[2].body} {checkers[2].source}</p>
                 <h4>Agent opinions</h4><ul className="proves">{checkers.map((c) => <li key={c.name}><b>{c.name}:</b> {c.body}</li>)}</ul>
                 <h4>Source and how much was seen</h4><p>{run.source === "github" ? "Real public GitHub work (username and repo names never shared)" : "Labelled sample work record"} · {activeDays} active days seen in a {evidence.length}-day window · {evidence.reduce((n, e) => n + (Number(e.tasks) || 0), 0)} tasks counted. Work outside this source was not seen and is not claimed.</p>
                 <p className="hint">Recruiters see this same detail. No repo names, no username, no name, no photo, no date of birth, no address, no phone.</p></details>}
               <div className="card-qr"><img src={`/api/credential/qr?card=${encodeURIComponent(text(obj(run.credential).credentialId ?? obj(run.credential).id))}`} alt="QR code that opens this proof card with your name hidden" width={120} height={120} /><p className="hint">Scan to check this card. The QR opens the same name-hidden share link — it carries no name, photo or contact details.</p></div>
-              <label htmlFor="share-link">Your share link</label><input id="share-link" readOnly value={typeof window !== "undefined" ? `${window.location.origin}/app?tab=employer&card=${encodeURIComponent(text(obj(run.credential).credentialId ?? obj(run.credential).id))}` : ""} onFocus={(e) => e.target.select()} /><p className="hint">Send this link to a recruiter. It opens your card with your name hidden.</p><div className="row"><button className="btn" onClick={() => act("copy", async () => { const link = `${window.location.origin}/app?tab=employer&card=${encodeURIComponent(text(obj(run.credential).credentialId ?? obj(run.credential).id))}`; if (navigator.share) { await navigator.share({ title: "My Verity proof card", text: "Check my verified work — my name stays hidden until I reveal it.", url: link }); setNotice("Share link ready. The employer just opens it — no code to type."); } else { await navigator.clipboard.writeText(link); setNotice("Share link copied. Send it to a recruiter — they just open it, no code to type."); } })}>Share link</button>
+              <label htmlFor="share-link">Your share link</label><input id="share-link" readOnly value={typeof window !== "undefined" ? `${window.location.origin}/app?tab=employer&card=${encodeURIComponent(text(obj(run.credential).credentialId ?? obj(run.credential).id))}` : ""} onFocus={(e) => e.target.select()} /><p className="hint">Send this link to a recruiter. It opens your card with your name hidden.</p><div className="card-actions"><button className="btn" onClick={() => act("copy", async () => { const link = `${window.location.origin}/app?tab=employer&card=${encodeURIComponent(text(obj(run.credential).credentialId ?? obj(run.credential).id))}`; if (navigator.share) { await navigator.share({ title: "My Verity proof card", text: "Check my verified work — my name stays hidden until I reveal it.", url: link }); setNotice("Share link ready. The employer just opens it — no code to type."); } else { await navigator.clipboard.writeText(link); setNotice("Share link copied. Send it to a recruiter — they just open it, no code to type."); } })}>Share link</button>
                 <button className="btn secondary" onClick={() => { const id = text(obj(run.credential).credentialId ?? obj(run.credential).id); setCredentialId(id); switchTab("employer"); act("verify", () => loadVerify(false, id), "employer"); }}>See recruiter view</button>
                 <button className="btn secondary" onClick={() => downloadCard({ ...obj(run.credential), workScore: obj(run.credential).workScore ?? skill.aggregateScore }, "Name hidden from recruiters", "png")}>Download image</button>
                 <button className="btn secondary" onClick={() => downloadCard({ ...obj(run.credential), workScore: obj(run.credential).workScore ?? skill.aggregateScore }, "Name hidden from recruiters", "pdf")}>Download PDF</button>
-                <button className="btn secondary" disabled={!!busy} onClick={() => setConfirm({ title: "Reveal your name?", body: "This one recruiter can see your name for 24 hours. Everyone else still sees only your work.", action: "Reveal my name", run: () => act("grant", grant) })}>Reveal my name</button>
-                <button className="btn secondary" disabled={!!busy} onClick={() => setConfirm({ title: "Stop sharing your name?", body: "Every name reveal ends now. Recruiters will again see only your work, with your name hidden.", action: "Stop sharing", run: () => act("stop", async () => { await api("/api/disclosure/revoke", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, ...(identityToken ? { identityToken } : {}) }) }); setDisclosureToken(""); setNotice("Name sharing stopped. Recruiters now see only your work — name hidden."); }) })}>Stop sharing</button>
-                <button className="btn secondary" disabled={!!busy} onClick={() => act("views", async () => { const d = await api("/api/credential/audit", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, ...(identityToken ? { identityToken } : {}) }) }); setCardViews(arr(d.events)); })}>Who saw my card</button>
-                <button className="btn danger" disabled={!!busy} onClick={() => setConfirm({ title: "Revoke this card?", body: "Recruiters will see this card as no longer valid. This cannot be undone.", action: "Revoke card", danger: true, run: () => act("revoke", async () => { await api("/api/credential/revoke", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, ...(identityToken ? { identityToken } : {}) }) }); setNotice("This card has been revoked. Recruiters will see it as no longer valid."); }) })}>Revoke card</button></div>
+                <span className="spacer" /><button className="btn text-btn" disabled={!!busy} onClick={() => setConfirm({ title: "Reveal your name?", body: "This one recruiter can see your name for 24 hours. Everyone else still sees only your work.", action: "Reveal my name", run: () => act("grant", grant) })}>Reveal my name</button>
+                <button className="btn text-btn" disabled={!!busy} onClick={() => setConfirm({ title: "Stop sharing your name?", body: "Every name reveal ends now. Recruiters will again see only your work, with your name hidden.", action: "Stop sharing", run: () => act("stop", async () => { await api("/api/disclosure/revoke", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, ...(identityToken ? { identityToken } : {}) }) }); setDisclosureToken(""); setNotice("Name sharing stopped. Recruiters now see only your work — name hidden."); }) })}>Stop sharing</button>
+                <button className="btn text-btn" disabled={!!busy} onClick={() => act("views", async () => { const d = await api("/api/credential/audit", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, ...(identityToken ? { identityToken } : {}) }) }); setCardViews(arr(d.events)); })}>Who saw my card</button>
+                <button className="btn danger-outline" disabled={!!busy} onClick={() => setConfirm({ title: "Revoke this card?", body: "Recruiters will see this card as no longer valid. This cannot be undone.", action: "Revoke card", danger: true, run: () => act("revoke", async () => { await api("/api/credential/revoke", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, ...(identityToken ? { identityToken } : {}) }) }); setNotice("This card has been revoked. Recruiters will see it as no longer valid."); }) })}>Revoke card</button></div>
               {cardViews !== null && <div className="next-steps"><h3>Who saw my card</h3>{cardViews.length === 0 ? <p className="hint">Nobody has opened your card yet.</p> : <><p className="hint">{cardViews.filter((v) => text(v.event) === "credential_verified").length} card check(s) · {cardViews.filter((v) => v.nameSeen).length} time(s) your name was seen. Latest first.</p><ul className="proves">{cardViews.map((v, i) => <li key={i}>{fmtDate(v.at)} {new Date(text(v.at)).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} — {text(v.event) === "credential_verified" ? (v.nameSeen ? "A recruiter checked your card and saw your name (you revealed it)." : "A recruiter checked your card. Name hidden.") : text(v.event) === "disclosure_granted" ? "You revealed your name for 24 hours." : text(v.event) === "disclosure_stopped" ? "You stopped name sharing." : text(v.event) === "credential_revoked" ? "You revoked this card." : "Card activity recorded."}</li>)}</ul></>}</div>}
             </section>}
             <section className="panel"><details className="access"><summary>How this decision was made</summary><p className="sub">Every check behind your result, in order.</p>
@@ -574,6 +594,7 @@ export default function Home() {
 
       {tab === "account" && <section className="panel account-panel">
         {authLoading ? <div aria-live="polite"><h2>Loading your account…</h2><p className="sub"><span className="spinner" /> One moment — checking whether you are signed in.</p></div> : !account ? <>
+          <div className="brand" aria-hidden="true"><div className="brand-mark"><svg width="26" height="26" viewBox="0 0 64 64"><path d="M32 6l19 6.5V30c0 13-8 22.3-19 27C21 52.3 13 43 13 30V12.5z" fill="none" stroke="#101613" strokeWidth="4"/><path d="M21.5 32.5l7.5 7.5L44 24.5" fill="none" stroke="#65a30d" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round"/></svg></div><div className="brand-name" style={{ color: "#101613" }}>Verity</div></div>
           <h2>{authForm.mode === "register" ? "Create your account" : "Sign in"}</h2>
           <p className="sub">Students keep their profile and proof card here. Recruiters search verified work without seeing names.</p>
           <div className="row" role="tablist" aria-label="Account type">
@@ -612,7 +633,7 @@ export default function Home() {
               <button className="btn secondary" disabled={!!busy} onClick={() => act("profile", async () => { const skill = (document.getElementById("profile-skill-input") as HTMLInputElement)?.value ?? ""; await api("/api/profile", "", { method: "PATCH", body: JSON.stringify({ name: studentName, skill, githubUsername, company: "" }) }); await loadMe(); setNotice("Profile saved."); }, "account")}>Save profile</button>
               <button className="btn" onClick={() => switchTab("student")}>{obj(me?.card).credentialId ? "Re-check my work" : "Get my proof card"}</button>
             </div>
-            {obj(me?.card).credentialId ? <div className="next-steps"><h3>My proof card</h3>
+            {obj(me?.card).credentialId ? <div className="next-steps"><h3>My proof card<VerifiedBadge /></h3>
               <dl className="dl"><dt>Skill</dt><dd>{text(obj(me?.card).skill)}</dd>
               <dt>Work</dt><dd>{pct(obj(me?.card).workScore)}</dd>
               <dt>Confidence</dt><dd>{pct(obj(me?.card).confidence)} · {trustText(obj(me?.card).integrityStatus)}</dd>
@@ -636,7 +657,7 @@ export default function Home() {
             <button className="btn" onClick={() => switchTab("recruiter")}>Find students</button>
             <h3>My shortlist</h3>
             {arr(me?.shortlist).length === 0 ? <p className="hint">No students shortlisted yet.</p> :
-              <ul className="proves">{arr(me?.shortlist).map((pr) => <li key={text(pr.credentialId)}>{text(pr.skill)} · Work {pct(pr.workScore)} · {pr.revealedName ? text(pr.revealedName) : "Name hidden"}</li>)}</ul>}
+              <ul className="proves">{arr(me?.shortlist).map((pr) => <li key={text(pr.credentialId)}>{text(pr.skill)} · Work {pct(pr.workScore)} · {pr.revealedName ? text(pr.revealedName) : "Name hidden"}<VerifiedBadge /></li>)}</ul>}
           </>}
           <div className="row"><button className="btn secondary" disabled={!!busy} onClick={() => act("logout", async () => { await api("/api/auth/logout", "", { method: "POST", body: "{}" }); setAccount(null); setMe(null); setNotice("Signed out."); }, "account")}>Sign out</button></div>
         </>}
@@ -655,7 +676,7 @@ export default function Home() {
         <button className="btn" disabled={!!busy} onClick={() => act("search", async () => { setProfiles(arr((await api(`/api/recruiter/search?skill=${encodeURIComponent(searchSkill)}`, "")).profiles)); }, "recruiter")}>{busy === "search" ? "Searching…" : "Search students"}</button>
         {profiles !== null && (profiles.length === 0 ? <div className="empty" style={{ marginTop: 16 }}><b>No verified students yet for this skill</b>Try another skill, or check back as students get verified.</div> :
           <div style={{ marginTop: 16 }}>{profiles.map((pr) => <div key={text(pr.credentialId)} className="next-steps">
-            <h3>{text(pr.skill)} {pr.revealedName ? `· ${text(pr.revealedName)}` : "· Name hidden"}</h3>
+            <h3>{text(pr.skill)} {pr.revealedName ? `· ${text(pr.revealedName)}` : "· Name hidden"}<VerifiedBadge /></h3>
             <dl className="dl"><dt>Work</dt><dd>{pct(pr.workScore)}</dd><dt>Confidence</dt><dd>{pct(pr.confidence)} · {trustText(pr.integrityStatus)}</dd>
             <dt>Work period</dt><dd>{fmtDate(obj(pr.evidencePeriod).start)} to {fmtDate(obj(pr.evidencePeriod).end)}</dd>
             <dt>Card valid until</dt><dd>{fmtDate(pr.expiresAt)}</dd></dl>
@@ -687,7 +708,8 @@ export default function Home() {
           <li><b>No link yet:</b> ask the student to send their Verity share link. Never ask for their password or username.</li></ol></div>{errorBox("employer")}
         {verify && <div className={isExample ? "example-wrap" : ""} style={{ marginTop: 20 }}>
           {isExample && <p className="example-watermark" aria-label="Example card, not a real student">EXAMPLE — not a real student</p>}
-          <p className={`verdict-line ${verify.valid ? "good" : "bad"}`}>{verify.valid ? (obj(verify.identity).displayName ? `✓ Genuine card. Name shared: ${text(obj(verify.identity).displayName)}` : "✓ Genuine card. Name hidden.") : text(verify.reason) === "revoked" ? "✕ This card was revoked." : "✕ This card was changed. Do not trust it."}</p>
+          <p className={`verdict-line ${verify.valid ? "good" : "bad"}`}><ShieldMark bad={!verify.valid} />{verify.valid ? (obj(verify.identity).displayName ? `Genuine card. Name shared: ${text(obj(verify.identity).displayName)}` : "Genuine card. Name hidden.") : text(verify.reason) === "revoked" ? "This card was revoked." : "This card was changed. Do not trust it."}</p>
+          {!!verify.valid && <><h3>Summary</h3><p>{text(obj(obj(verify.summaries).en).summary)}</p><h3>सारांश (Hindi)</h3><p lang="hi">{text(obj(obj(verify.summaries).hi).summary)}</p></>}
           <p className="sub">{verify.valid ? "The work below was checked. The name appears only if the student shares it with you." : "One changed word breaks the seal. Ask the candidate for a fresh card."}</p>
           {!!verify.valid && <p className="can-do">Can do: {text(obj(verify.credential).skill)} — proved by checked work over the period below and live answers about that work. Name hidden unless the student shares it.</p>}
           {!!verify.valid && <CardFront cred={obj(verify.credential)} nameLabel={obj(verify.identity).displayName ? `Name shared: ${text(obj(verify.identity).displayName)}` : "Name hidden by the candidate"} />}
@@ -702,7 +724,6 @@ export default function Home() {
           <tbody>{arr(obj(verify.credential).parameters).map((p) => <tr key={text(p.label)}><td>{text(p.label)}</td><td><b>{paramVerdict(p)}</b> · {pct(p.score)}</td><td>{text(p.evidence)}<br /><span className="hint">{text(p.reason)}</span></td></tr>)}</tbody></table></details></>}
           {!!verify.valid && <div className="row"><button className="btn secondary" onClick={() => downloadCard(obj(verify.credential), obj(verify.identity).displayName ? `Name shared: ${text(obj(verify.identity).displayName)}` : "Name hidden by the candidate", "png")}>Download image</button><button className="btn secondary" onClick={() => downloadCard(obj(verify.credential), obj(verify.identity).displayName ? `Name shared: ${text(obj(verify.identity).displayName)}` : "Name hidden by the candidate", "pdf")}>Download PDF</button></div>}
           {!!verify.valid && credentialId && credentialId.length <= 200 && <div className="card-qr"><img src={`/api/credential/qr?card=${encodeURIComponent(credentialId)}`} alt="QR code that opens this proof card" width={110} height={110} /><p className="hint">This QR re-opens this same card check. It carries no name, photo or contact details.</p></div>}
-          <h3>Summary</h3><p>{text(obj(obj(verify.summaries).en).summary)}</p><h3>सारांश (Hindi)</h3><p lang="hi">{text(obj(obj(verify.summaries).hi).summary)}</p>
           <h3>What this shows</h3><ul className="proves">{(Array.isArray(obj(obj(verify.summaries).en).proves) ? obj(obj(verify.summaries).en).proves as string[] : []).map((x) => <li key={x}>{x}</li>)}</ul>
           <h3>What this does not show</h3><ul className="proves">{(Array.isArray(obj(obj(verify.summaries).en).doesNotProve) ? obj(obj(verify.summaries).en).doesNotProve as string[] : []).map((x) => <li key={x}>{x}</li>)}</ul>
         </div>}
@@ -764,7 +785,11 @@ export default function Home() {
         </div>
       </div>
     </div>}
-    <footer className="footer">Verity · Proof over Profiles</footer>
+    <footer className="footer"><span>Verity · Proof over Profiles</span>
+      <a href="/privacy">Privacy</a><a href="/terms">Terms</a>
+      <a href="https://github.com/thiteswapnil1212-hue/verity/issues" target="_blank" rel="noreferrer">Contact</a>
+      <button type="button" className="btn text-btn" onClick={() => switchTab("reviewer")}>Reviewer sign-in</button>
+    </footer>
     </div>
   </div>;
 }

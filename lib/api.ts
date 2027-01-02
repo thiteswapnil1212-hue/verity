@@ -155,3 +155,42 @@ export async function rateLimit(request: Request, action: string, limit: number,
 export function tooMany(): Response {
   return errorResponse(429, "rate_limited", "Too many requests. Please wait a little and try again.");
 }
+
+// --- Daily check usage -------------------------------------------------------
+// One generous, visible allowance: 20 verification checks per student per
+// day (Asia/Kolkata calendar day). The UI shows how many are left before
+// the student presses Check, and the start route enforces the same count
+// server-side — the displayed number is the real number, never decoration.
+// PostgreSQL-backed when configured, in-memory otherwise.
+export const DAILY_CHECK_LIMIT = 20;
+export type CheckUsage = { limit: number; used: number; remaining: number; resetsAt: string };
+function istDay(now = new Date()): { day: string; resetsAt: string } {
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  // Next IST midnight = 18:30 UTC on the IST calendar day.
+  const resetsAt = new Date(`${day}T18:30:00.000Z`).toISOString();
+  return { day, resetsAt };
+}
+function usageBucket(subject: string): { bucket: string; resetsAt: string } {
+  const { day, resetsAt } = istDay();
+  return { bucket: `check-usage:${day}:${subject}`, resetsAt };
+}
+function toUsage(used: number, resetsAt: string): CheckUsage {
+  const capped = Math.min(used, DAILY_CHECK_LIMIT);
+  return { limit: DAILY_CHECK_LIMIT, used: capped, remaining: DAILY_CHECK_LIMIT - capped, resetsAt };
+}
+const usageBuckets = new Map<string, number>();
+export async function peekCheckUsage(subject: string): Promise<CheckUsage> {
+  const { bucket, resetsAt } = usageBucket(subject);
+  const { peekUsageDb } = await import("./db.ts");
+  const dbUsed = await peekUsageDb(bucket).catch(() => undefined);
+  return toUsage(dbUsed ?? usageBuckets.get(bucket) ?? 0, resetsAt);
+}
+export async function consumeCheckUsage(subject: string): Promise<{ allowed: boolean; usage: CheckUsage }> {
+  const before = await peekCheckUsage(subject);
+  if (before.remaining <= 0) return { allowed: false, usage: before };
+  const { bucket, resetsAt } = usageBucket(subject);
+  const { consumeUsageDb } = await import("./db.ts");
+  const dbUsed = await consumeUsageDb(bucket).catch(() => undefined);
+  const used = dbUsed ?? (usageBuckets.set(bucket, (usageBuckets.get(bucket) ?? 0) + 1), usageBuckets.get(bucket) ?? 1);
+  return { allowed: used <= DAILY_CHECK_LIMIT, usage: toUsage(used, resetsAt) };
+}

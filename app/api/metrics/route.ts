@@ -1,5 +1,6 @@
 import { SYNTHETIC_HELD_OUT_CASES } from "../../../lib/data.ts";
 import { assessIntegrity } from "../../../lib/integrity.ts";
+import { assessMlIntegrity } from "../../../lib/ml-integrity.ts";
 import { json } from "../../../lib/api.ts";
 
 // Public on purpose: the problem statement asks for accuracy, false
@@ -8,11 +9,14 @@ import { json } from "../../../lib/api.ts";
 // no student record is touched here.
 export async function GET(): Promise<Response> {
   const started = performance.now(); let tp = 0, fp = 0, tn = 0, fn = 0, humanReview = 0;
+  let mlTp = 0, mlFp = 0, mlTn = 0, mlFn = 0;
   const byLabel: Record<string, { cases: number; flagged: number; manipulated: boolean }> = {};
   for (const sample of SYNTHETIC_HELD_OUT_CASES) {
     const records = sample.records.map((r, i) => ({ id: `${sample.id}-${i}`, date: r.date, hours: r.hours, tasks: r.tasks, difficulty: r.difficulty, errors: r.errors, fixTimeMinutes: r.fixTimeMinutes, witnessStatus: r.witnessRecord.status, edited: r.edited, revisionCount: r.revisionCount }));
     const result = assessIntegrity({ records });
     const flagged = result.reasonCodes.length > 0;
+    const mlFlagged = flagged || assessMlIntegrity(records).requiresHumanReview;
+    if (mlFlagged && sample.manipulated) mlTp++; else if (mlFlagged) mlFp++; else if (sample.manipulated) mlFn++; else mlTn++;
     if (result.requiresHumanReview) humanReview++;
     const bucket = byLabel[sample.label] ?? { cases: 0, flagged: 0, manipulated: sample.manipulated };
     bucket.cases++; if (flagged) bucket.flagged++;
@@ -30,6 +34,13 @@ export async function GET(): Promise<Response> {
     falsePositiveRate: divide(fp, fp + tn),
     falseNegativeRate: divide(fn, fn + tp),
     humanReviewRate: divide(humanReview, SYNTHETIC_HELD_OUT_CASES.length),
+    mlEvaluation: {
+      note: "Rules plus the ML suspicion model, measured on the same synthetic held-out cases. The model was trained on separate synthetic patterns, so this is synthetic-on-synthetic, not real-student accuracy.",
+      confusion: { truePositives: mlTp, falsePositives: mlFp, trueNegatives: mlTn, falseNegatives: mlFn },
+      precision: divide(mlTp, mlTp + mlFp),
+      recall: divide(mlTp, mlTp + mlFn),
+      falsePositiveRate: divide(mlFp, mlFp + mlTn),
+    },
     byLabel,
     syntheticEvaluationTimeMs: evaluationMs,
     verificationTime: {

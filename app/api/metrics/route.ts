@@ -36,7 +36,7 @@ export async function GET(): Promise<Response> {
       measured: true,
       note: `Checking all ${SYNTHETIC_HELD_OUT_CASES.length} labelled cases took ${evaluationMs} ms on the server. A recruiter checking one card gets the genuine-or-changed answer in under a minute. Copied work is still the hardest pattern to catch, which is why uncertain cases go to a person instead of being rejected.`,
     },
-    fieldsDisclosedInBlindVerify: ["skill", "workScore", "evidencePeriod", "confidence", "integrityStatus", "issuedAt", "expiresAt", "parameters", "scoreReasons"],
-    fieldsNeverDisclosedInBlindVerify: ["name", "college", "githubUsername", "repoNames"],
+    fieldsDisclosedInBlindVerify: ["skill", "work score", "evidence period", "record completeness", "trust check", "issued date", "expiry date", "12 parameters", "score reasons"],
+    fieldsNeverDisclosedInBlindVerify: ["name", "college", "GitHub username", "repo names"],
   });
 }

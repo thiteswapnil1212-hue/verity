@@ -374,3 +374,36 @@ test("LLM unavailable with a low viva score retries once before human review", a
   assert.ok(interrupts.some((item) => item.value?.kind === "challenge_required"), JSON.stringify(run.outcome));
   assert.notEqual(run.outcome, "human_review");
 });
+
+import { filterProfiles, levelForScore, sampleStudentProfiles, searchProfiles, strongestProbe, suggestedSkills } from "../lib/find-students.ts";
+
+test("find students: level, strongest/probe and labelled samples", () => {
+  assert.equal(levelForScore(0.86), "strong");
+  assert.equal(levelForScore(0.7), "solid");
+  assert.equal(levelForScore(0.55), "developing");
+  assert.equal(levelForScore(0.4), "limited");
+  assert.equal(levelForScore(null), "limited");
+  const { strongest, probe } = strongestProbe([
+    { label: "Steady work", score: 0.9 }, { label: "Recent work", score: 0.8 },
+    { label: "Working with others", score: 0.3 }, { label: "Range of projects", score: 0.45 },
+  ]);
+  assert.deepEqual(strongest.map((p) => p.label), ["Steady work", "Recent work"]);
+  assert.deepEqual(probe.map((p) => p.label), ["Working with others", "Range of projects"]);
+  const samples = sampleStudentProfiles();
+  assert.ok(samples.length >= 50, "at least 50 sample profiles so search shows real choice");
+  assert.equal(new Set(samples.map((p) => p.credentialId)).size, samples.length, "sample ids unique");
+  for (const level of ["strong", "solid", "developing", "limited"]) {
+    assert.ok(samples.filter((p) => p.level === level).length >= 10, `samples at ${level} level`);
+  }
+  assert.ok(searchProfiles(samples, "ts", "").every((p) => p.skill.includes("TypeScript")), "synonym ts");
+  assert.ok(searchProfiles(samples, "pythn", "").length >= 4, "small typo still finds Python");
+  assert.ok(searchProfiles(samples, "ml", "").every((p) => p.skill.includes("Machine learning")), "synonym ml");
+  assert.ok(searchProfiles(samples, "type", "").length >= 4, "prefix match");
+  assert.ok(searchProfiles(samples, "", "").length >= 50, "empty search shows everyone");
+  assert.ok(searchProfiles(samples, "typescript", "strong").every((p) => p.level === "strong"));
+  assert.ok(samples.every((p) => p.sample === true), "every sample is labelled sample");
+  assert.ok(samples.every((p) => !p.revealedName), "samples never carry a name");
+  assert.ok(filterProfiles(samples, "typescript", "strong").every((p) => p.level === "strong"));
+  assert.ok(filterProfiles(samples, "cobol", "").length === 0);
+  assert.ok(suggestedSkills([], samples).includes("TypeScript"));
+});

@@ -24,7 +24,7 @@ export async function POST(request: Request): Promise<Response> {
     const owner = apiState.credentialOwners.get(credential.id)
       ?? (typeof identityPayload?.owner === "string" ? identityPayload.owner : undefined)
       ?? (credential.pseudonymousSubject === student ? student : undefined);
-    if (owner !== student) return errorResponse(403, "forbidden", "Credential belongs to another student.");
+    if (owner !== student && !(owner?.startsWith("sample:") && owner.endsWith(`:${student}`))) return errorResponse(403, "forbidden", "Credential belongs to another student.");
   }
   apiState.revokedCredentials.add(credential.id);
   await revokeCredentialDb(credential.id);

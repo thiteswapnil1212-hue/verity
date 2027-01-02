@@ -2,6 +2,7 @@ import "server-only";
 
 import { Pool } from "pg";
 import type { Credential } from "./contracts.ts";
+import { filterProfiles, levelForScore, strongestProbe, type FindProfile } from "./find-students.ts";
 
 // PostgreSQL persistence (Neon on Vercel, or any Postgres via DATABASE_URL).
 //
@@ -420,8 +421,8 @@ export async function latestCardForOwner(owner: string, displayName?: string): P
   const r = rows?.[0];
   return r ? { credentialId: r.id, credentialToken: r.credential_token, payload: r.payload, revokedAt: r.revoked_at } : undefined;
 }
-export type BlindProfile = { credentialId: string; skill: string; workScore: number | null; confidence: number | null; integrityStatus: string; evidencePeriod: { start: string; end: string }; issuedAt: string; expiresAt: string; shortlisted: boolean; revealStatus: string | null; revealedName?: string };
-export async function searchBlindProfiles(recruiterId: string, skill: string): Promise<BlindProfile[] | undefined> {
+export type BlindProfile = FindProfile;
+export async function searchBlindProfiles(recruiterId: string, skill: string, level = ""): Promise<BlindProfile[] | undefined> {
   const rows = await query<{ id: string; payload: Credential; shortlisted: boolean; reveal_status: string | null; revealed_name: string | null }>(
     `SELECT c.id, c.payload,
        EXISTS (SELECT 1 FROM shortlists s WHERE s.recruiter_id=$1 AND s.credential_id=c.id) AS shortlisted,
@@ -431,10 +432,19 @@ export async function searchBlindProfiles(recruiterId: string, skill: string): P
      JOIN users u ON u.id = c.owner AND u.email IS NOT NULL AND u.role = 'student'
      WHERE ($2 = '' OR c.payload->>'skill' ILIKE '%' || $2 || '%')
      ORDER BY c.issued_at DESC LIMIT 50`, [recruiterId, skill]);
-  return rows?.map((r) => ({ credentialId: r.id, skill: r.payload.skill, workScore: r.payload.workScore ?? null,
-    confidence: r.payload.confidence?.score ?? null, integrityStatus: r.payload.integrityStatus,
-    evidencePeriod: r.payload.evidencePeriod, issuedAt: r.payload.issuedAt, expiresAt: r.payload.expiresAt ?? "",
-    shortlisted: r.shortlisted, revealStatus: r.reveal_status, ...(r.revealed_name ? { revealedName: r.revealed_name } : {}) }));
+  if (!rows) return undefined;
+  const profiles = rows.map((r) => {
+    const { strongest, probe } = strongestProbe(r.payload.parameters);
+    return { credentialId: r.id, skill: r.payload.skill, workScore: r.payload.workScore ?? null,
+      confidence: r.payload.confidence?.score ?? null, integrityStatus: r.payload.integrityStatus,
+      evidencePeriod: r.payload.evidencePeriod, issuedAt: r.payload.issuedAt, expiresAt: r.payload.expiresAt ?? "",
+      shortlisted: r.shortlisted, revealStatus: r.reveal_status,
+      level: levelForScore(r.payload.workScore), strongest, probe,
+      ...(r.revealed_name ? { revealedName: r.revealed_name } : {}) };
+  });
+  // Strongest evidence first — a recruiter scans top-down.
+  return filterProfiles(profiles, "", level)
+    .sort((a, b) => (b.workScore ?? 0) - (a.workScore ?? 0));
 }
 export async function setShortlist(recruiterId: string, credentialId: string, save: boolean): Promise<boolean> {
   return save

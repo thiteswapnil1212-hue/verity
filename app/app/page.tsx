@@ -231,6 +231,7 @@ export default function Home() {
   const [profiles, setProfiles] = useState<Json[] | null>(null);
   const [searchMeta, setSearchMeta] = useState<Json | null>(null);
   const [visibleProfiles, setVisibleProfiles] = useState(12);
+  const [usage, setUsage] = useState<Json | null>(null);
   const challengeRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => { const params = new URLSearchParams(window.location.search); const tabParam = params.get("tab"); const valid = ["account","student","recruiter","employer","reviewer","metrics"];
@@ -249,6 +250,8 @@ export default function Home() {
     if (obj(d.account).role === "student") { setStudentName(typeof obj(d.account).displayName === "string" ? text(obj(d.account).displayName) : ""); setGithubUsername(typeof obj(d.account).githubUsername === "string" ? text(obj(d.account).githubUsername) : ""); } } finally { setAuthLoading(false); } }
   useEffect(() => { loadMe().catch(() => {}); }, []);
   useEffect(() => { api("/api/status", "").then(setStatus).catch(() => setStatus(null)); }, []);
+  // Visible daily allowance, read from the same counter the server enforces.
+  useEffect(() => { if (!tokens.student) return; api("/api/usage", tokens.student).then((d) => setUsage(obj(d.usage))).catch(() => setUsage(null)); }, [tokens.student, account?.id]);
   useEffect(() => { api("/api/session", "").then((d) => setTokens((t) => ({ ...t, student: text(d.student), verifier: text(d.verifier) }))).catch(() => setError({ message: "We could not start your session. Please refresh the page.", scope: "global" })); }, []);
   useEffect(() => {
     if (!sharedCard || !tokens.verifier) return;
@@ -319,7 +322,7 @@ export default function Home() {
   async function start() {
     if (!tokens.student) throw new Error("Your session is still starting. Try again in a moment.");
     const data = await api("/api/verification/start", tokens.student, { method: "POST", body: JSON.stringify({ personaId: persona || "sample-a", consent, displayName: studentName.trim(), githubUsername: githubUsername.trim() }) });
-    setScoreNote(""); setRun(data); rememberReviewCase(data); setChallenge(obj(data.challenge).token ? obj(data.challenge) : null); setExplanation("");
+    setScoreNote(""); setRun(data); if (obj(data.usage).limit) setUsage(obj(data.usage)); rememberReviewCase(data); setChallenge(obj(data.challenge).token ? obj(data.challenge) : null); setExplanation("");
     setViva(obj(data.viva).token ? { ...obj(data.viva), step: 1 } : null); setVivaTurns([]); setVivaAnswer("");
     setNotice(data.outcome === "challenge_required" ? (obj(data.viva).token ? "Your work looks consistent. Now 5 short questions about your own project." : "Your work looks consistent. One live question remains.") : data.outcome === "human_review" ? "A person will review this. You have not been rejected." : `Result: ${text(data.outcome).replaceAll("_", " ")}.`);
   }
@@ -473,7 +476,8 @@ export default function Home() {
           </details>}
           {!!obj(me?.card).credentialId && !hasCard && <div className="notice ok" role="status"><span><b>You are already verified.</b> Your current card shows Work {pct(obj(me?.card).workScore)}, valid until {fmtDate(obj(me?.card).expiresAt)}. Checking again only replaces it if a new card is issued — the old card and its score stay live until then, so a lower re-check never silently changes what recruiters see.</span></div>}
           <label className="consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> I agree to share this work history for verification. My name and GitHub username stay hidden until I choose to reveal my name.</label>
-          <button className="btn big" disabled={!!busy || !tokens.student || !consent || (!githubUsername.trim() && !persona)} onClick={() => act("start", start)}>{busy === "start" ? <><span className="spinner" />Checking your work…</> : persona ? "Check evaluation case" : "Check my GitHub work"}</button>
+          <button className="btn big" disabled={!!busy || !tokens.student || !consent || (!githubUsername.trim() && !persona) || usage?.remaining === 0} onClick={() => act("start", start)}>{busy === "start" ? <><span className="spinner" />Checking your work…</> : persona ? "Check evaluation case" : "Check my GitHub work"}</button>
+          {usage && typeof usage.remaining === "number" && <p className="usage-line" role="status"><span className={`usage-pill${usage.remaining === 0 ? " empty" : ""}`}>{usage.remaining} of {text(usage.limit)} checks left today</span>{usage.remaining === 0 ? " You have used all 20 checks for today. Your checks come back tomorrow." : " One check uses one of today's 20."}</p>}
           <p className="hint">{!githubUsername.trim() && !persona ? "Enter your GitHub username above to begin. " : !consent ? "Tick the permission box above to begin. " : ""}Takes about a minute. Nothing is shared without your permission.</p>
           <div className="flow-next"><h3>What happens next</h3><ol>
             <li><span>1</span><div><b>Agents check your work</b><p>90 days of public GitHub work, counted on 12 parameters.</p></div></li>

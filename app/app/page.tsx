@@ -97,6 +97,77 @@ function CardFront({ cred, nameLabel }: { cred: Json; nameLabel: string }) {
   </>;
 }
 
+// Downloadable card: draw the same front a recruiter sees onto a canvas,
+// then save as PNG image or a one-page PDF (JPEG embedded, no dependency).
+// Name label is whatever the viewer may see — hidden stays hidden.
+async function downloadCard(cred: Json, nameLabel: string, format: "png" | "pdf") {
+  const W = 1200, H = 760, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d"); if (!x) return;
+  const ink = "#101613", muted = "#5b665e", lime = "#8fce2e", paper = "#f8f7f2";
+  x.fillStyle = paper; x.fillRect(0, 0, W, H);
+  x.fillStyle = ink; x.fillRect(0, 0, W, 14);
+  x.fillStyle = ink; x.font = "700 34px Satoshi, sans-serif"; x.fillText("Verity — proof card", 56, 84);
+  x.font = "600 22px Satoshi, sans-serif"; x.fillStyle = muted;
+  x.fillText(`Valid until ${fmtDate(cred.expiresAt)} · ${nameLabel}`, 56, 122);
+  x.fillStyle = ink; x.font = "700 52px Satoshi, sans-serif"; x.fillText(text(cred.skill), 56, 196);
+  x.font = "600 26px Satoshi, sans-serif"; x.fillStyle = "#2f5d1e"; x.fillText(levelText(cred.workScore), 56, 240);
+  const cols: [string, string, string][] = [
+    ["WORK", pct(cred.workScore), levelText(cred.workScore).split(" — ")[0]],
+    ["CONFIDENCE", pct(obj(cred.confidence).score), "How much work was seen"],
+    ["TRUST CHECK", trustText(cred.integrityStatus), "Copy / automation check"],
+  ];
+  cols.forEach(([label, value, note], i) => {
+    const bx = 56 + i * 368;
+    x.strokeStyle = "#d8d5c9"; x.lineWidth = 2; x.strokeRect(bx, 280, 340, 150);
+    x.fillStyle = lime; x.fillRect(bx, 280, 340, 6);
+    x.fillStyle = muted; x.font = "700 19px Satoshi, sans-serif"; x.fillText(label, bx + 24, 326);
+    x.fillStyle = ink; x.font = "700 44px Satoshi, sans-serif"; x.fillText(value, bx + 24, 380);
+    x.fillStyle = muted; x.font = "500 20px Satoshi, sans-serif"; x.fillText(note, bx + 24, 412);
+  });
+  x.fillStyle = ink; x.font = "600 23px Satoshi, sans-serif";
+  x.fillText(`How checked: ${methodText(cred)}`, 56, 492);
+  x.font = "500 23px Satoshi, sans-serif"; x.fillStyle = muted;
+  x.fillText(`Work period ${fmtDate(obj(cred.evidencePeriod).start)} to ${fmtDate(obj(cred.evidencePeriod).end)} · Issued by ${text(cred.issuer)} on ${fmtDate(cred.issuedAt)}`, 56, 532);
+  const params = arr(cred.parameters).filter((p) => typeof p.score === "number").sort((a, b) => Number(b.score) - Number(a.score));
+  const strongest = params.filter((p) => Number(p.score) >= 0.6).slice(0, 3);
+  const probe = params.filter((p) => Number(p.score) < 0.6).slice(-2).reverse();
+  x.fillStyle = ink; x.font = "700 24px Satoshi, sans-serif"; x.fillText("Strongest evidence", 56, 592);
+  x.fillText("Probe in interview", 640, 592);
+  x.font = "500 22px Satoshi, sans-serif"; x.fillStyle = muted;
+  (strongest.length ? strongest : []).forEach((p, i) => x.fillText(`${text(p.label)} — ${pct(p.score)}`, 56, 632 + i * 34));
+  if (!strongest.length) x.fillText("See card detail online", 56, 632);
+  (probe.length ? probe : []).forEach((p, i) => x.fillText(`${text(p.label)} — ${pct(p.score)}`, 640, 632 + i * 34));
+  if (!probe.length) x.fillText("No weak parameter", 640, 632);
+  const save = (blob: Blob, name: string) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+  if (format === "png") { c.toBlob((b) => b && save(b, "verity-proof-card.png"), "image/png"); return; }
+  const jpeg = c.toDataURL("image/jpeg", 0.92).split(",")[1];
+  const bytes = atob(jpeg); const img = new Uint8Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) img[i] = bytes.charCodeAt(i);
+  const enc = new TextEncoder();
+  const objects: Uint8Array[] = [
+    enc.encode("1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"),
+    enc.encode("2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"),
+    enc.encode("3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 842 533]/Resources<</XObject<</Im 4 0 R>>>>/Contents 5 0 R>>endobj\n"),
+    enc.encode(`4 0 obj<</Type/XObject/Subtype/Image/Width ${W}/Height ${H}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${img.length}>>stream\n`),
+    enc.encode("\nendstream endobj\n"),
+    enc.encode("5 0 obj<</Length 32>>stream\nq 842 0 0 533 0 0 cm /Im Do Q\nendstream endobj\n"),
+  ];
+  const header = enc.encode("%PDF-1.4\n");
+  const offsets: number[] = []; let pos = header.length;
+  const parts: Uint8Array[] = [header];
+  // objects[3] is the image header, followed by raw JPEG, then objects[4]
+  const sequence = [objects[0], objects[1], objects[2], objects[3], img, objects[4], objects[5]];
+  const objectStarts = new Set([objects[0], objects[1], objects[2], objects[3], objects[5]]);
+  for (const part of sequence) {
+    if (objectStarts.has(part)) offsets.push(pos);
+    parts.push(part); pos += part.length;
+  }
+  let xref = "xref\n0 6\n0000000000 65535 f \n";
+  for (const off of offsets) xref += `${String(off).padStart(10, "0")} 00000 n \n`;
+  parts.push(enc.encode(`${xref}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${pos}\n%%EOF`));
+  save(new Blob(parts as BlobPart[], { type: "application/pdf" }), "verity-proof-card.pdf");
+}
+
 async function api(path: string, token: string, init: RequestInit = {}): Promise<Json> {
   const res = await fetch(path, { ...init, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...(init.headers ?? {}) } });
   const data = await res.json().catch(() => ({})) as Json;
@@ -483,6 +554,8 @@ export default function Home() {
               <div className="card-qr"><img src={`/api/credential/qr?card=${encodeURIComponent(text(obj(run.credential).credentialId ?? obj(run.credential).id))}`} alt="QR code that opens this proof card with your name hidden" width={120} height={120} /><p className="hint">Scan to check this card. The QR opens the same name-hidden share link — it carries no name, photo or contact details.</p></div>
               <label htmlFor="share-link">Your share link</label><input id="share-link" readOnly value={typeof window !== "undefined" ? `${window.location.origin}/app?tab=employer&card=${encodeURIComponent(text(obj(run.credential).credentialId ?? obj(run.credential).id))}` : ""} onFocus={(e) => e.target.select()} /><p className="hint">Send this link to a recruiter. It opens your card with your name hidden.</p><div className="row"><button className="btn" onClick={() => act("copy", async () => { const link = `${window.location.origin}/app?tab=employer&card=${encodeURIComponent(text(obj(run.credential).credentialId ?? obj(run.credential).id))}`; if (navigator.share) { await navigator.share({ title: "My Verity proof card", text: "Check my verified work — my name stays hidden until I reveal it.", url: link }); setNotice("Share link ready. The employer just opens it — no code to type."); } else { await navigator.clipboard.writeText(link); setNotice("Share link copied. Send it to a recruiter — they just open it, no code to type."); } })}>Share link</button>
                 <button className="btn secondary" onClick={() => { const id = text(obj(run.credential).credentialId ?? obj(run.credential).id); setCredentialId(id); switchTab("employer"); act("verify", () => loadVerify(false, id), "employer"); }}>See recruiter view</button>
+                <button className="btn secondary" onClick={() => downloadCard({ ...obj(run.credential), workScore: obj(run.credential).workScore ?? skill.aggregateScore }, "Name hidden from recruiters", "png")}>Download image</button>
+                <button className="btn secondary" onClick={() => downloadCard({ ...obj(run.credential), workScore: obj(run.credential).workScore ?? skill.aggregateScore }, "Name hidden from recruiters", "pdf")}>Download PDF</button>
                 <button className="btn secondary" disabled={!!busy} onClick={() => setConfirm({ title: "Reveal your name?", body: "This one recruiter can see your name for 24 hours. Everyone else still sees only your work.", action: "Reveal my name", run: () => act("grant", grant) })}>Reveal my name</button>
                 <button className="btn secondary" disabled={!!busy} onClick={() => setConfirm({ title: "Stop sharing your name?", body: "Every name reveal ends now. Recruiters will again see only your work, with your name hidden.", action: "Stop sharing", run: () => act("stop", async () => { await api("/api/disclosure/revoke", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, ...(identityToken ? { identityToken } : {}) }) }); setDisclosureToken(""); setNotice("Name sharing stopped. Recruiters now see only your work — name hidden."); }) })}>Stop sharing</button>
                 <button className="btn secondary" disabled={!!busy} onClick={() => act("views", async () => { const d = await api("/api/credential/audit", tokens.student, { method: "POST", body: JSON.stringify({ credentialId, ...(identityToken ? { identityToken } : {}) }) }); setCardViews(arr(d.events)); })}>Who saw my card</button>
@@ -627,6 +700,7 @@ export default function Home() {
           <details className="access"><summary>12 work parameters — evidence and reasons</summary>
           <table><thead><tr><th>Parameter</th><th>Score</th><th>Evidence</th></tr></thead>
           <tbody>{arr(obj(verify.credential).parameters).map((p) => <tr key={text(p.label)}><td>{text(p.label)}</td><td><b>{paramVerdict(p)}</b> · {pct(p.score)}</td><td>{text(p.evidence)}<br /><span className="hint">{text(p.reason)}</span></td></tr>)}</tbody></table></details></>}
+          {!!verify.valid && <div className="row"><button className="btn secondary" onClick={() => downloadCard(obj(verify.credential), obj(verify.identity).displayName ? `Name shared: ${text(obj(verify.identity).displayName)}` : "Name hidden by the candidate", "png")}>Download image</button><button className="btn secondary" onClick={() => downloadCard(obj(verify.credential), obj(verify.identity).displayName ? `Name shared: ${text(obj(verify.identity).displayName)}` : "Name hidden by the candidate", "pdf")}>Download PDF</button></div>}
           {!!verify.valid && credentialId && credentialId.length <= 200 && <div className="card-qr"><img src={`/api/credential/qr?card=${encodeURIComponent(credentialId)}`} alt="QR code that opens this proof card" width={110} height={110} /><p className="hint">This QR re-opens this same card check. It carries no name, photo or contact details.</p></div>}
           <h3>Summary</h3><p>{text(obj(obj(verify.summaries).en).summary)}</p><h3>सारांश (Hindi)</h3><p lang="hi">{text(obj(obj(verify.summaries).hi).summary)}</p>
           <h3>What this shows</h3><ul className="proves">{(Array.isArray(obj(obj(verify.summaries).en).proves) ? obj(obj(verify.summaries).en).proves as string[] : []).map((x) => <li key={x}>{x}</li>)}</ul>

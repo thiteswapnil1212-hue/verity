@@ -161,7 +161,7 @@ test("challenge retry returns a new attempt and issues no credential", async () 
   assert.ok(disclosedBody.summaries.en.proves.length > 0);
   assert.ok(disclosedBody.summaries.hi.doesNotProve.length > 0);
   assert.ok(disclosedBody.fieldsDisclosed.includes("identity.displayName"));
-  assert.ok(disclosedBody.identity.displayName === "Test Student");
+  assert.ok(disclosedBody.identity.displayName === "Sample student (example)");
 });
 
 test("reviewer queue has seeded synthetic cases and signed case tokens decide statelessly", async () => {

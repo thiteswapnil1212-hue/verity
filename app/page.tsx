@@ -2,12 +2,12 @@
 import { useEffect, useState } from "react";
 import { ShieldCheck, UserCheck, Languages, FileSearch, ScanSearch, MessagesSquare, Route } from "lucide-react";
 const Logo = () => (
-  <span className="lp-logo" aria-hidden="true">
-    <svg width="24" height="24" viewBox="0 0 64 64"><path d="M32 6l19 6.5V30c0 13-8 22.3-19 27C21 52.3 13 43 13 30V12.5z" fill="none" stroke="#c8d0d8" strokeWidth="4" /><path d="M21.5 32.5l7.5 7.5L44 24.5" fill="none" stroke="#a3e635" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+  <span className="lp-logo" aria-hidden="true" style={{ display: "inline-grid", placeItems: "center", width: 38, height: 38, borderRadius: 10, background: "#101613" }}>
+    <svg width="24" height="24" viewBox="0 0 64 64"><path d="M32 6l19 6.5V30c0 13-8 22.3-19 27C21 52.3 13 43 13 30V12.5z" fill="none" stroke="#f2f5f7" strokeWidth="4" /><path d="M21.5 32.5l7.5 7.5L44 24.5" fill="none" stroke="#a3e635" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" /></svg>
   </span>
 );
 
-const timeline = [22,34,28,46,38,52,44,60,48,66,54,72,58,80,64,76,68,88,72,84,78,92,82,96,86,90,98,88,94,100];
+const timeline = [18,42,12,55,30,8,64,38,72,22,48,90,34,58,14,76,44,26,82,52,18,68,40,95,30,60,16,74,46,66];
 
 const steps = [
   ["1", "Connect your GitHub work", "Enter your GitHub username and give permission. We read only public activity from the last 90 days — never your password."],
@@ -66,7 +66,7 @@ export default function Landing() {
           </div>
 
           <figure className="lp-window" aria-label="Verity proof card">
-            <figcaption className="lp-window-bar"><i /><i /><i /><span>verity — proof card</span><em>example · name hidden</em></figcaption>
+            <figcaption className="lp-window-bar"><span className="lp-issuer"><ShieldCheck size={16} aria-hidden />Issued by Verity</span><em>example · name hidden</em></figcaption>
             <div className="lp-window-body">
               <div className="lp-window-head">
                 <div><small>Python programming</small><strong>90 days of GitHub work</strong></div>
@@ -81,7 +81,8 @@ export default function Landing() {
                 <div><small>Confidence</small><strong>88%</strong><span>How much we checked</span></div>
                 <div><small>Trust check</small><strong>No concerns</strong><span>Nothing looks fake</span></div>
               </div>
-              <div className="lp-params"><span>12 work parameters</span><span>5 viva questions</span><span>Score reasons on card</span><span>QR check</span></div><div className="lp-window-foot">
+              <div className="lp-params" aria-label="The 12 work parameters"><span>Steady work</span><span>Clear commits</span><span>Mistakes fixed</span><span>Work with others</span><span>Finished projects</span><span>Recent work</span><span>Range</span><span>Steady pieces</span><span>Fix speed</span><span>Outside work</span><span>Human timing</span><span>Growth</span></div>
+              <p className="hint">12 parameters, each with evidence and a reason on the card · 5 viva questions · QR check</p><div className="lp-window-foot">
                 <span><b>Name hidden</b> — work first</span>
                 <span className="lp-signed">Checked · genuine and unchanged</span>
               </div>
@@ -183,7 +184,9 @@ export default function Landing() {
           </nav>
           <nav aria-label="Trust">
             <h3>Trust</h3>
-            <a href="#privacy">Privacy</a>
+            <a href="/privacy">Privacy</a>
+            <a href="/terms">Terms</a>
+            <a href="https://github.com/thiteswapnil1212-hue/verity/issues" target="_blank" rel="noreferrer">Contact</a>
             <a href="#faq">FAQ</a>
             <a href="/app?tab=employer">Verify a card</a>
           </nav>

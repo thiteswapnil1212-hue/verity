@@ -44,6 +44,11 @@ const traceText = (t: Json) => {
 };
 const fmtDate = (v: unknown) => { const d = new Date(text(v)); return Number.isNaN(d.getTime()) ? text(v) : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); };
 const pct = (v: unknown) => typeof v === "number" ? `${Math.round(v * 100)}%` : "—";
+// Metrics keep one decimal everywhere, matching the landing numbers.
+const pct1 = (v: unknown) => typeof v === "number" ? `${(Math.round(v * 1000) / 10).toFixed(1)}%` : "—";
+// Cards sealed before the rename say "Confidence" in their reasons;
+// show the current name so the card never contradicts its own label.
+const scoreReasonText = (r: string) => r.replace(/\bConfidence is\b/g, "Record completeness is").replace(/\bconfidence is\b/g, "record completeness is");
 const text = (v: unknown) => typeof v === "string" ? v : v == null ? "—" : String(v);
 const arr = (v: unknown): Json[] => Array.isArray(v) ? v.filter((x): x is Json => !!x && typeof x === "object") : [];
 const obj = (v: unknown): Json => v && typeof v === "object" && !Array.isArray(v) ? v as Json : {};
@@ -543,7 +548,7 @@ export default function Home() {
                 <div className="kpi blue"><small>Record completeness</small><strong>{pct(confidence.score)}</strong><span>{run.outcome === "human_review" ? "Complete records can still be fake — trust check decides" : "How complete the record is — not trust"}</span></div>
                 <div className={`kpi kpi-trust ${text(integrity.risk) === "low" ? "" : text(integrity.risk) === "high" ? "red" : "amber"}`}><small>Concern</small><strong>{trustText(integrity.risk)}</strong><span>{Array.isArray(integrity.reasonCodes) && integrity.reasonCodes.length ? (integrity.reasonCodes as string[]).map(reasonText).join(" · ") : "No concerns found"}</span></div>
               </div>
-              {Array.isArray(run.scoreReasons) && (run.scoreReasons as string[]).length > 0 && <div className="next-steps"><h3>Why these scores</h3><ul className="proves">{(run.scoreReasons as string[]).map((r) => <li key={r}>{r}</li>)}</ul></div>}
+              {Array.isArray(run.scoreReasons) && (run.scoreReasons as string[]).length > 0 && <div className="next-steps"><h3>Why these scores</h3><ul className="proves">{(run.scoreReasons as string[]).map((r) => <li key={r}>{scoreReasonText(r)}</li>)}</ul></div>}
               <p className="hint score-note">{scoreNote || "Work is how strong the activity looks. Record completeness is only how much record was seen — a complete record can still be fake. The trust check beside it says whether anything looked fake. A thin record can still be genuine."}</p>
               <details className="access"><summary>See the detail — activity and scores</summary>
               {arr(run.parameters).length > 0 && <><h3>12 work parameters — evidence and reasons</h3>
@@ -596,12 +601,12 @@ export default function Home() {
               <CardFront cred={{ ...obj(run.credential), workScore: obj(run.credential).workScore ?? skill.aggregateScore }} nameLabel="Name hidden from recruiters" />
               <dl className="dl">
                 <dt>Work period</dt><dd>{fmtDate(obj(obj(run.credential).evidencePeriod).start)} to {fmtDate(obj(obj(run.credential).evidencePeriod).end)}</dd>
-                <dt>Why this score</dt><dd>{Array.isArray(obj(run.credential).scoreReasons) && (obj(run.credential).scoreReasons as string[]).length ? (obj(run.credential).scoreReasons as string[]).join(" ") : "Work, record completeness and trust are shown separately above."}</dd>
+                <dt>Why this score</dt><dd>{Array.isArray(obj(run.credential).scoreReasons) && (obj(run.credential).scoreReasons as string[]).length ? (obj(run.credential).scoreReasons as string[]).map(scoreReasonText).join(" ") : "Work, record completeness and trust are shown separately above."}</dd>
                 <dt>Your name</dt><dd>{["Your name", ""].includes(text(obj(run.persona).displayName)) ? "Not added yet — add it in My profile when you are ready to reveal it." : text(obj(run.persona).displayName)} — <b>Name hidden</b> from recruiters. No college, no GitHub username, no repo names are shared.</dd>
                 <dt>सारांश (Hindi)</dt><dd lang="hi">यह कार्ड आपके जाँचे गए कार्य का सार है। नाम तभी दिखेगा जब आप स्वयं अनुमति दें।</dd>
 </dl>
               {arr(obj(run.credential).parameters).length > 0 && <details className="access"><summary>Card detail — 12 parameters and score reasons</summary>
-                {Array.isArray(obj(run.credential).scoreReasons) && <ul className="proves">{(obj(run.credential).scoreReasons as string[]).map((r) => <li key={r}>{r}</li>)}</ul>}
+                {Array.isArray(obj(run.credential).scoreReasons) && <ul className="proves">{(obj(run.credential).scoreReasons as string[]).map((r) => <li key={r}>{scoreReasonText(r)}</li>)}</ul>}
                 <table><thead><tr><th>Parameter</th><th>Score</th><th>Evidence</th></tr></thead>
                 <tbody>{arr(obj(run.credential).parameters).map((p) => <tr key={text(p.label)}><td>{text(p.label)}</td><td><b>{paramVerdict(p)}</b> · {pct(p.score)}</td><td>{text(p.evidence)}<br /><span className="hint">{text(p.reason)}</span></td></tr>)}</tbody></table>
                 <h4>{run.source === "github" ? "Understanding (5 viva questions answered)" : "Understanding (1 live question answered)"}</h4><p>{checkers[2].body} {checkers[2].source}</p>
@@ -778,10 +783,10 @@ export default function Home() {
           {!!verify.valid && <CardFront cred={obj(verify.credential)} nameLabel={obj(verify.identity).displayName ? `Name shared: ${text(obj(verify.identity).displayName)}` : "Name hidden by the candidate"} />}
           <dl className="dl">
             <dt>Work period</dt><dd>{fmtDate(obj(obj(verify.credential).evidencePeriod).start)} to {fmtDate(obj(obj(verify.credential).evidencePeriod).end)}</dd>
-            <dt>What you can see</dt><dd>Skill, evidence level, work period, record completeness, trust check and every parameter below. Name: {obj(verify.identity).displayName ? "shared by the candidate" : "hidden"}. No college, no GitHub username, no repo names.</dd>
+            <dt>What you can see</dt><dd>Skill, evidence level, work period, record completeness and trust check{arr(obj(verify.credential).parameters).length > 0 ? ", with every parameter below" : ""}. Name: {obj(verify.identity).displayName ? "shared by the candidate" : "hidden"}. No college, no GitHub username, no repo names.</dd>
           </dl>
           {arr(obj(verify.credential).parameters).length > 0 && <><h3>Why these scores</h3>
-          {Array.isArray(obj(verify.credential).scoreReasons) && <ul className="proves">{(obj(verify.credential).scoreReasons as string[]).map((r) => <li key={r}>{r}</li>)}</ul>}
+          {Array.isArray(obj(verify.credential).scoreReasons) && <ul className="proves">{(obj(verify.credential).scoreReasons as string[]).map((r) => <li key={r}>{scoreReasonText(r)}</li>)}</ul>}
           <details className="access"><summary>12 work parameters — evidence and reasons</summary>
           <table><thead><tr><th>Parameter</th><th>Score</th><th>Evidence</th></tr></thead>
           <tbody>{arr(obj(verify.credential).parameters).map((p) => <tr key={text(p.label)}><td>{text(p.label)}</td><td><b>{paramVerdict(p)}</b> · {pct(p.score)}</td><td>{text(p.evidence)}<br /><span className="hint">{text(p.reason)}</span></td></tr>)}</tbody></table></details></>}
@@ -825,11 +830,11 @@ export default function Home() {
         {!metrics && <div className="empty" style={{ marginTop: 16 }}><b>Loading results…</b>Checking all 300 labelled cases on the server.</div>}
         {metrics && <div className="kpis wide" style={{ marginTop: 20 }}>
           <div className="kpi"><small>Cases</small><strong>{text(metrics.cases)}</strong><span>Sample cases</span></div>
-          <div className="kpi"><small>Flag accuracy</small><strong>{pct(metrics.precision)}</strong><span>Flagged cases that were right</span></div>
-          <div className="kpi blue"><small>Fake records caught</small><strong>{pct(metrics.recall)}</strong><span>Of all fake records</span></div>
-          <div className="kpi amber"><small>Wrongly flagged</small><strong>{pct(metrics.falsePositiveRate)}</strong><span>Genuine work flagged</span></div>
-          <div className="kpi red"><small>Fake records missed</small><strong>{pct(metrics.falseNegativeRate)}</strong><span>Uncertain ones go to a person</span></div>
-          <div className="kpi"><small>Human review</small><strong>{pct(metrics.humanReviewRate)}</strong><span>Sent to a person, never auto-rejected</span></div>
+          <div className="kpi"><small>Flag accuracy</small><strong>{pct1(metrics.precision)}</strong><span>Flagged cases that were right</span></div>
+          <div className="kpi blue"><small>Fake records caught</small><strong>{pct1(metrics.recall)}</strong><span>Of all fake records</span></div>
+          <div className="kpi amber"><small>Wrongly flagged</small><strong>{pct1(metrics.falsePositiveRate)}</strong><span>Genuine work flagged</span></div>
+          <div className="kpi red"><small>Fake records missed</small><strong>{pct1(metrics.falseNegativeRate)}</strong><span>Uncertain ones go to a person</span></div>
+          <div className="kpi"><small>Human review</small><strong>{pct1(metrics.humanReviewRate)}</strong><span>Sent to a person, never auto-rejected</span></div>
         </div>}
         {metrics && <><p className="hint" style={{ marginTop: 14 }}>{text(obj(metrics.verificationTime).note)}</p>
         <h3>By case type — flagged out of total</h3>

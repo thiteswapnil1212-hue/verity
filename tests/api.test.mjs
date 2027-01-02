@@ -11,7 +11,8 @@ import { POST as reviewDecision } from "../app/api/review/decide/route.ts";
 import { GET as metrics } from "../app/api/metrics/route.ts";
 import { GET as trace } from "../app/api/trace/route.ts";
 import { GET as status } from "../app/api/status/route.ts";
-import { apiState, auth as roleAuth, makeDemoSession, makeReviewCaseToken, seedDemoCredential } from "../lib/api.ts";
+import { DAILY_CHECK_LIMIT, apiState, auth as roleAuth, consumeCheckUsage, makeDemoSession, makeReviewCaseToken, peekCheckUsage, seedDemoCredential } from "../lib/api.ts";
+import { GET as usageRoute } from "../app/api/usage/route.ts";
 import { validateCitations, validateEvidenceReferences } from "../lib/rag.ts";
 
 process.env.VERITY_STUDENT_TOKEN = "test-student-token";
@@ -247,4 +248,29 @@ test("RAG citations are validated against the retrieved pack", () => {
   assert.equal(validateCitations("Real [E1] and [E2], invented [E9] and [E0].", pack), "Real [E1] and [E2], invented and .");
   assert.deepEqual(validateEvidenceReferences(["[E1]", "E7", "activity:x"], pack), ["[E1]", "activity:x"]);
   assert.equal(validateCitations("No pack [E1].", undefined), "No pack .");
+});
+
+test("daily check usage shows 20 and enforces the same limit", async () => {
+  assert.equal(DAILY_CHECK_LIMIT, 20);
+  const subject = `usage-test-${Date.now()}`;
+  const before = await peekCheckUsage(subject);
+  assert.deepEqual([before.limit, before.used, before.remaining], [20, 0, 20]);
+  // Peeking never consumes.
+  assert.equal((await peekCheckUsage(subject)).remaining, 20);
+  for (let i = 1; i <= 20; i += 1) {
+    const { allowed, usage } = await consumeCheckUsage(subject);
+    assert.equal(allowed, true);
+    assert.equal(usage.remaining, 20 - i);
+  }
+  const blocked = await consumeCheckUsage(subject);
+  assert.equal(blocked.allowed, false);
+  assert.equal(blocked.usage.remaining, 0);
+  // The usage endpoint is student-only and read-only.
+  const unauth = await usageRoute(new Request("http://localhost/api/usage"));
+  assert.equal(unauth.status, 401);
+  const ok = await usageRoute(new Request("http://localhost/api/usage", { headers: auth(process.env.VERITY_STUDENT_TOKEN) }));
+  assert.equal(ok.status, 200);
+  const body = await ok.json();
+  assert.equal(body.usage.limit, 20);
+  assert.equal(body.usage.remaining, 20 - body.usage.used);
 });

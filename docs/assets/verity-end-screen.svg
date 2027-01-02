@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-label="Verity — Proof over profiles">
+  <rect width="1600" height="900" fill="#eceae4"/>
+  <g transform="translate(680,120) scale(1)">
+    <rect x="8" y="8" width="224" height="224" rx="52" fill="#101613"/>
+    <path d="M120 42 L176 66 V118 C176 158 152 184 120 202 C88 184 64 158 64 118 V66 Z" fill="none" stroke="#d7dcd6" stroke-width="10" stroke-linejoin="round"/>
+    <path d="M88 122 L112 146 L158 94" fill="none" stroke="#9acd32" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="800" y="520" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="132" fill="#101613">Verity</text>
+  <text x="800" y="600" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="54" fill="#3c453f">Proof over profiles.</text>
+  <text x="800" y="680" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="36" fill="#5a635c">We don't catch AI. We prove hard work.</text>
+  <text x="800" y="760" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="28" fill="#7a827b">verity-thiteswapnil1212-hues-projects.vercel.app</text>
+</svg>

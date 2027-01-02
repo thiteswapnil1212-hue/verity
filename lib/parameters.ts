@@ -44,12 +44,14 @@ export function calculateWorkParameters(records: readonly ActivityRecord[], deta
   const fixSpeed = correction; // same fix evidence as error_correction — never contradict it
   const outside = detail.externalPrs < 0 ? 0.3 : clamp(detail.externalPrs / 3);
   const timePattern = clamp(detail.distinctHours / 10);
-  const growth = secondHalf >= firstHalf ? clamp(0.55 + (secondHalf - firstHalf) / 20) : clamp(0.55 - (firstHalf - secondHalf) / 15);
+  const growthRaw = secondHalf >= firstHalf ? clamp(0.55 + (secondHalf - firstHalf) / 20) : clamp(0.55 - (firstHalf - secondHalf) / 15);
+  // A handful of recent days is not strong growth yet.
+  const growth = secondHalf < 10 ? Math.min(growthRaw, 0.6) : growthRaw;
 
   const low = (score: number, why: string, good: string) => score >= 0.65 ? good : why;
   return [
     { id: "consistency", label: "Steady work", score: consistency,
-      evidence: `${activeDays} active days in 90, across ${detail.activeWeeks} different weeks, longest gap ${detail.longestGapDays} days.`,
+      evidence: `${activeDays} active days in 90, across ${detail.activeWeeks} different weeks${detail.longestGapDays > 0 ? `, longest quiet gap between active days ${detail.longestGapDays} days` : ", with active days next to each other"}.`,
       reason: low(consistency, `Only ${activeDays} active days were visible in 90, so steady effort is hard to prove yet. More public work over coming weeks raises this.`, "Work is spread over many days and weeks, not dumped in one go.") },
     { id: "commit_clarity", label: "Clear commit messages", score: commitClarity,
       evidence: detail.commitCount ? `${detail.commitCount} recent commits checked, ${pct(detail.genericMessageRatio)} had generic messages like "update" or "fix".` : "NOT OBSERVED — no recent commit messages could be read, so this is unavailable, not failed.",
@@ -58,7 +60,7 @@ export function calculateWorkParameters(records: readonly ActivityRecord[], deta
       evidence: detail.commitCount ? `${pct(detail.fixCommitRatio)} of recent commits fix a bug or error.` : "NOT OBSERVED — commit history unavailable, so fixes cannot be judged.",
       reason: low(correction, "Few visible bug-fix commits, so error correction is not proven yet — it may happen in private work we cannot see.", "The record shows real bugs being found and fixed.") },
     { id: "collaboration", label: "Working with others", score: collaboration,
-      evidence: `${detail.prOpened} pull requests opened, ${detail.prMerged} merged, ${detail.reviews} reviews, ${detail.issuesOpened} issues opened in 90 days.`,
+      evidence: `Recent public activity shows ${detail.prOpened} pull requests opened, ${detail.prMerged} merged, ${detail.reviews} reviews, ${detail.issuesOpened} issues opened.`,
       reason: low(collaboration, "Little visible pull-request or review work, so teamwork is not proven yet.", "Pull requests and reviews show work with other people.") },
     { id: "project_maturity", label: "Finished projects", score: maturity,
       evidence: detail.checkedRepos ? `Of ${detail.checkedRepos} main projects checked, ${detail.readmeRepos} have a README and ${detail.testRepos} have tests.` : "NOT OBSERVED — main projects could not be checked for README or tests.",
@@ -73,11 +75,11 @@ export function calculateWorkParameters(records: readonly ActivityRecord[], deta
       evidence: totalTasks ? `The busiest single day holds ${pct(detail.burstRatio)} of all visible work.` : "No visible work to measure.",
       reason: low(changeSize, "Most work landed in a few big bursts, which is harder to trust than steady pieces.", "Work arrives in steady pieces, not one big dump.") },
     { id: "fix_speed", label: "Fixes after mistakes", score: fixSpeed,
-      evidence: detail.fixCommitRatio > 0 ? "Fix commits appear in the recent record." : "No fix commits appear in the recent record.",
+      evidence: detail.commitCount ? `${pct(detail.fixCommitRatio)} of recent commits fix a bug or error — the same fix evidence as Mistakes fixed.` : "NOT OBSERVED — commit history unavailable, so fixes cannot be judged.",
       reason: low(fixSpeed, "No visible fixes after mistakes, so recovery from errors is unproven.", "Mistakes are followed by visible fixes.") },
     { id: "outside_work", label: "Work in other projects", score: outside,
-      evidence: detail.externalPrs < 0 ? "NOT OBSERVED — pull requests to other projects could not be checked, unavailable not failed." : `${detail.externalPrs} pull requests to other people's projects in 90 days.`,
-      reason: low(outside, detail.externalPrs < 0 ? "This could not be checked, so it earns no credit either way." : "No pull requests to other people's projects yet — open-source work would raise this.", "Other projects accepted this student's pull requests.") },
+      evidence: detail.externalPrs < 0 ? "NOT OBSERVED — pull requests to other projects could not be checked, unavailable not failed." : `Search found ${detail.externalPrs} pull requests in other people's projects in 90 days (first 30 results checked, so this is a floor, not a total).`,
+      reason: low(outside, detail.externalPrs < 0 ? "This could not be checked, so it earns no credit either way." : "No pull requests to other people's projects yet — open-source work would raise this.", "Pull requests in other people's projects show work beyond own repos.") },
     { id: "time_pattern", label: "Human time pattern", score: timePattern,
       evidence: `Work appears at ${detail.distinctHours} different hours of the day.`,
       reason: low(timePattern, "Work always appears at the same hour, which looks scheduled rather than human.", "Work times vary like a real person's day.") },

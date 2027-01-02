@@ -12,6 +12,7 @@ import {
 import type { LlmResult } from "./llm.ts";
 import { runStructured } from "./llm.ts";
 import { assessIntegrity, type IntegrityRecord } from "./integrity.ts";
+import { assessMlIntegrity } from "./ml-integrity.ts";
 import { validateCitations, validateEvidenceReferences } from "./rag.ts";
 
 function validated<T extends { rationale: string; evidenceReferences: string[] }>(result: LlmResult<T>, pack?: string): LlmResult<T> {
@@ -41,8 +42,10 @@ export async function evidenceAgent(input: EvidenceAgentInput): Promise<LlmResul
 
 export async function integrityAgent(input: IntegrityAgentInput): Promise<LlmResult<IntegrityAgentOutput>> {
   const deterministic = assessIntegrity({ records: input.records });
+  const ml = assessMlIntegrity(input.records);
   return validated(await runStructured(IntegrityAgentOutputSchema,
     `Integrity Agent. Investigate only these deterministic signals and recommend clear, deeper_check, or human_review. ` +
+    `ML suspicion (logistic model trained on synthetic patterns, not a probability about this student): ${JSON.stringify({ suspicionScore: ml.suspicionScore, band: ml.band, topReasons: ml.topReasons })}. ` +
     `Suspicion is not proof. Never reject. Few active days alone is thin evidence, not a machine pattern — empty days are not repeated activity. Input: ${JSON.stringify({ deterministic, priorIntegrity: input.priorIntegrity })}. ` +
     `Work parameters (deterministic evidence): ${input.parameterSummary ?? "not provided"}. ` +
     `${input.ragEvidence ?? "Retrieved work evidence: NOT OBSERVED."} ` +

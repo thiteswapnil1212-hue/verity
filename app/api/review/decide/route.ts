@@ -36,12 +36,16 @@ export async function POST(request: Request): Promise<Response> {
   let credential: { id: string; credentialId: string; signature: string; identityToken: string } | undefined;
   if (outcome === "issue_with_limitations") {
     const displayName = row?.displayName ?? reviewCase?.displayName ?? "Synthetic persona";
-    const issued = await issueCredential({ issuer: "Verity", pseudonymousSubject: row?.subject ?? "student-demo", skill: "Python programming", evidencePeriod: { start: new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10), end: new Date().toISOString().slice(0, 10) }, confidence: { score: 0.5, band: "moderate", factors: ["human_review", "issued_with_limitations"] }, integrityStatus: "moderate", expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString() });
+    // The card belongs to the student whose case this is — never a
+    // shared demo owner. Unknown owner means do not issue.
+    const owner = row?.subject ?? reviewCase?.subject;
+    if (!owner) return errorResponse(409, "owner_unknown", "This case has no student owner recorded, so no card can be issued.");
+    const issued = await issueCredential({ issuer: "Verity", pseudonymousSubject: owner, skill: "Python programming", evidencePeriod: { start: new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10), end: new Date().toISOString().slice(0, 10) }, confidence: { score: 0.5, band: "moderate", factors: ["human_review", "issued_with_limitations"] }, integrityStatus: "moderate", expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString() });
     apiState.credentials.set(issued.id, issued);
-    apiState.credentialOwners.set(issued.id, "student-demo");
+    apiState.credentialOwners.set(issued.id, owner);
     apiState.identities.set(issued.pseudonymousSubject, { pseudonymousSubject: issued.pseudonymousSubject, displayName });
-    const identityToken = await signStatelessToken({ kind: "identity_claim", expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString(), pseudonymousSubject: issued.pseudonymousSubject, displayName, owner: "student-demo", credentialId: issued.id });
-    await recordCredential(issued, "student-demo", displayName);
+    const identityToken = await signStatelessToken({ kind: "identity_claim", expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString(), pseudonymousSubject: issued.pseudonymousSubject, displayName, owner, credentialId: issued.id });
+    await recordCredential(issued, owner, displayName);
     credential = { id: await encodeCredentialToken(issued), credentialId: issued.id, signature: issued.signature, identityToken };
   }
   await recordReviewDecision(parsed.value.verificationId, parsed.value.decision);

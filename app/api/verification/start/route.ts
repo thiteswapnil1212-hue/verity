@@ -95,11 +95,11 @@ export async function POST(request: Request): Promise<Response> {
   // fallback when it is not (helpers return false, never throw).
   await recordVerification({ id: row.id, subject: row.subject, personaId: row.persona, displayName: row.displayName, outcome: row.outcome, reasons: row.reasons, evidenceReferences: row.evidenceReferences, trace: row.trace });
   if (row.outcome === "human_review") {
-    await recordReviewCase({ verificationId: id, personaId: persona.id, displayName: row.displayName, reasons: row.reasons, evidenceReferences: row.evidenceReferences });
+    await recordReviewCase({ verificationId: id, personaId: persona.id, displayName: row.displayName, subject, reasons: row.reasons, evidenceReferences: row.evidenceReferences });
   }
   await recordAudit(subject, "verification_started", id, { personaId, source: github ? "github" : "sample", outcome: row.outcome, ...(rag ? { ragDocuments: rag.summary.documents, ragChunks: rag.summary.chunks, ragEmbedding: rag.summary.embeddingSource } : {}) });
   const reviewCaseToken = row.outcome === "human_review"
-    ? await makeReviewCaseToken({ verificationId: id, personaId: persona.id, displayName: row.displayName, reasons: row.reasons, evidenceReferences: row.evidenceReferences, synthetic: true })
+    ? await makeReviewCaseToken({ verificationId: id, personaId: persona.id, displayName: row.displayName, subject, reasons: row.reasons, evidenceReferences: row.evidenceReferences, synthetic: true })
     : undefined;
   return json({ synthetic: !github, source: github ? "github" : "sample", personaId, persona: { displayName, headline: github ? "GitHub public work" : persona.headline, story: persona.story, skill }, metrics, integrity, ...(reviewCaseToken ? { reviewCaseToken } : {}), evidence: sourceRecords.map((r) => ({ date: r.date, hours: r.hours, tasks: r.tasks, difficulty: r.difficulty, errors: r.errors, witnessStatus: r.witnessRecord.status })), verificationId: id, traceId: row.trace.at(-1)?.id ?? id, outcome: row.outcome, ...(attempt && challenge ? { challenge: { challengeId: challenge.id, operation: challenge.operation, prompt: challenge.prompt, visibleTests: challenge.visibleExamples, ...attempt } } : {}), ...(viva ? { viva } : {}), ...(parameters ? { parameters } : {}), ...(rag ? { rag: rag.summary } : {}), ...(reasons ? { scoreReasons: reasons } : {}), trace: row.trace });
 }

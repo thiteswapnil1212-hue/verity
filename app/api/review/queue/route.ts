@@ -8,12 +8,12 @@ async function collect(caseTokens: string[]): Promise<Array<ReviewCase & { caseT
   // Cases created in this instance.
   for (const row of apiState.verifications.values()) {
     if (row.outcome !== "human_review") continue;
-    const reviewCase: ReviewCase = { verificationId: row.id, personaId: row.persona, displayName: row.displayName, reasons: row.reasons, evidenceReferences: row.evidenceReferences, synthetic: true };
+    const reviewCase: ReviewCase = { verificationId: row.id, personaId: row.persona, displayName: row.displayName, subject: row.subject, reasons: row.reasons, evidenceReferences: row.evidenceReferences, synthetic: true };
     byId.set(row.id, { ...reviewCase, caseToken: await makeReviewCaseToken(reviewCase) });
   }
   // Open cases persisted in PostgreSQL (any instance).
   for (const stored of await listOpenReviewCases() ?? []) {
-    const reviewCase: ReviewCase = { verificationId: stored.verificationId, personaId: stored.personaId, displayName: stored.displayName, reasons: stored.reasons, evidenceReferences: stored.evidenceReferences, synthetic: true, ...(stored.seeded ? { seeded: true } : {}) };
+    const reviewCase: ReviewCase = { verificationId: stored.verificationId, personaId: stored.personaId, displayName: stored.displayName, ...(stored.subject ? { subject: stored.subject } : {}), reasons: stored.reasons, evidenceReferences: stored.evidenceReferences, synthetic: true, ...(stored.seeded ? { seeded: true } : {}) };
     byId.set(stored.verificationId, { ...reviewCase, caseToken: await makeReviewCaseToken(reviewCase) });
   }
   // Signed case tokens the client carried from the student run. These are

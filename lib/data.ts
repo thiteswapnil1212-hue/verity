@@ -55,12 +55,12 @@ export type SyntheticPersona = {
  *  labels them as sample data; they make each verification story readable
  *  on camera without pretending to be real students. */
 export const PERSONA_PROFILES: Record<PersonaLabel, { displayName: string; headline: string; story: string; skill: string }> = {
-  genuine: { displayName: "Aarav Sharma (sample)", headline: "Steady worker", story: "Practised Python most days for a month, made mistakes, fixed them, and gradually took on harder tasks.", skill: "Python programming" },
-  edited: { displayName: "Meera Nair (sample)", headline: "Edited record", story: "A normal-looking month, but a few days were quietly changed later to show more hours than were worked.", skill: "Python programming" },
-  scripted: { displayName: "Rohan Verma (sample)", headline: "Automated activity", story: "Exactly the same hours, tasks and difficulty every single day — a pattern a person rarely produces.", skill: "Python programming" },
-  padded: { displayName: "Kavya Reddy (sample)", headline: "Inflated hours", story: "Long hours logged every day, but almost no finished work to show for them.", skill: "Python programming" },
-  irregular_genuine: { displayName: "Imran Sheikh (sample)", headline: "Irregular schedule", story: "Real work fitted around a part-time job: quiet days, then focused catch-up sessions.", skill: "Python programming" },
-  sync_mismatch: { displayName: "Sana Khan (sample)", headline: "Conflicting sources", story: "The work record and its witness source disagree on several days, so a person should look closer.", skill: "Python programming" },
+  genuine: { displayName: "Sample student (example)", headline: "Steady worker", story: "Practised Python most days for a month, made mistakes, fixed them, and gradually took on harder tasks.", skill: "Python programming" },
+  edited: { displayName: "Sample student (example)", headline: "Edited record", story: "A normal-looking month, but a few days were quietly changed later to show more hours than were worked.", skill: "Python programming" },
+  scripted: { displayName: "Sample student (example)", headline: "Automated activity", story: "Exactly the same hours, tasks and difficulty every single day — a pattern a person rarely produces.", skill: "Python programming" },
+  padded: { displayName: "Sample student (example)", headline: "Inflated hours", story: "Long hours logged every day, but almost no finished work to show for them.", skill: "Python programming" },
+  irregular_genuine: { displayName: "Sample student (example)", headline: "Irregular schedule", story: "Real work fitted around a part-time job: quiet days, then focused catch-up sessions.", skill: "Python programming" },
+  sync_mismatch: { displayName: "Sample student (example)", headline: "Conflicting sources", story: "The work record and its witness source disagree on several days, so a person should look closer.", skill: "Python programming" },
 };
 
 export const HELD_OUT_LABELS = [

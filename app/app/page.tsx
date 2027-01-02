@@ -3,14 +3,14 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 type Json = Record<string, unknown>;
 const mainPersonas = [
-  ["sample-a", "Real-looking work", "Steady practice, mistakes fixed over 30 days"],
-  ["sample-c", "Machine-looking work", "Same pattern repeated every day"],
+  ["sample-a", "Genuine work", "Steady practice, mistakes fixed over 30 days"],
+  ["sample-d", "Padded work", "Long hours logged, almost no finished work"],
+  ["sample-c", "Fake / machine work", "Same pattern repeated every day"],
 ] as const;
 const morePersonas = [
-  ["sample-b", "Sample history B", "Python · evening sessions"],
-  ["sample-d", "Sample history D", "Python · long weekend sessions"],
-  ["sample-e", "Sample history E", "Python · irregular schedule"],
-  ["sample-f", "Sample history F", "Python · mixed sources"],
+  ["sample-b", "Edited record", "Hours quietly changed after the fact"],
+  ["sample-e", "Irregular genuine", "Quiet days, then focused catch-up sessions"],
+  ["sample-f", "Conflicting sources", "Work record and witness disagree"],
 ] as const;
 const reasonText = (code: string) => ({
   activity_pattern_compression: "Same pattern repeated every day",
@@ -232,12 +232,16 @@ export default function Home() {
   const [searchMeta, setSearchMeta] = useState<Json | null>(null);
   const [visibleProfiles, setVisibleProfiles] = useState(12);
   const [usage, setUsage] = useState<Json | null>(null);
+  const [pendingCase, setPendingCase] = useState("");
+  const caseRan = useRef(false);
   const challengeRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => { const params = new URLSearchParams(window.location.search); const tabParam = params.get("tab"); const valid = ["account","student","recruiter","employer","reviewer","metrics"];
     if (tabParam && valid.includes(tabParam)) setTab(tabParam);
     else if (tabParam) { params.set("tab", "student"); window.history.replaceState(null, "", `${window.location.pathname}?${params}`); setTab("student"); }
     const card = params.get("card"); if (card) { setCredentialId(card); setSharedCard(card); setTab("employer"); }
+    const demoCase = params.get("case"); const caseMap: Record<string,string> = { genuine: "sample-a", padded: "sample-d", fake: "sample-c" };
+    if (demoCase && caseMap[demoCase]) { setTab("student"); setPendingCase(caseMap[demoCase]); }
     try { const saved = JSON.parse(sessionStorage.getItem("verity-viva-resume") ?? "null") as Json | null;
       if (saved && obj(saved.viva).token && obj(saved.run).verificationId) { setRun(obj(saved.run)); setViva(obj(saved.viva)); setVivaTurns(arr(saved.turns)); setTab("student"); setNotice("Welcome back — your questions are right where you left them."); }
       else { const cardSaved = JSON.parse(sessionStorage.getItem("verity-card-resume") ?? "null") as Json | null;
@@ -259,6 +263,18 @@ export default function Home() {
     act("verify", async () => { const q = new URLSearchParams({ credentialId: card, discloseIdentity: "false", verifierId: "employer-demo" }); setVerify(await api(`/api/credential/verify?${q}`, tokens.verifier)); }, "employer");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sharedCard, tokens.verifier]);
+  useEffect(() => {
+    if (!pendingCase || !tokens.student || caseRan.current) return;
+    caseRan.current = true;
+    const id = pendingCase; setPendingCase(""); setPersona(id); setGithubUsername(""); setConsent(true);
+    act("start", () => start(id), "student");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingCase, tokens.student]);
+  useEffect(() => {
+    if (tab !== "metrics" || metrics) return;
+    api("/api/metrics", "").then(setMetrics).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
   useEffect(() => {
     if (!challenge) return;
     setSeconds(120); setTimerReady(false);
@@ -319,9 +335,11 @@ export default function Home() {
       localStorage.setItem("verity-review-cases", JSON.stringify([...new Set([...existing, data.reviewCaseToken])].slice(-20)));
     } catch { /* page-session only */ }
   }
-  async function start() {
+  async function start(casePersona = "") {
     if (!tokens.student) throw new Error("Your session is still starting. Try again in a moment.");
-    const data = await api("/api/verification/start", tokens.student, { method: "POST", body: JSON.stringify({ personaId: persona || "sample-a", consent, displayName: studentName.trim(), githubUsername: githubUsername.trim() }) });
+    const data = await api("/api/verification/start", tokens.student, { method: "POST", body: JSON.stringify(casePersona
+      ? { personaId: casePersona, consent: true, displayName: "Sample student (example)", githubUsername: "" }
+      : { personaId: persona || "sample-a", consent, displayName: studentName.trim(), githubUsername: githubUsername.trim() }) });
     setScoreNote(""); setRun(data); if (obj(data.usage).limit) setUsage(obj(data.usage)); rememberReviewCase(data); setChallenge(obj(data.challenge).token ? obj(data.challenge) : null); setExplanation("");
     setViva(obj(data.viva).token ? { ...obj(data.viva), step: 1 } : null); setVivaTurns([]); setVivaAnswer("");
     setNotice(data.outcome === "challenge_required" ? (obj(data.viva).token ? "Your work looks consistent. Now 5 short questions about your own project." : "Your work looks consistent. One live question remains.") : data.outcome === "human_review" ? "A person will review this. You have not been rejected." : `Result: ${text(data.outcome).replaceAll("_", " ")}.`);
@@ -466,14 +484,19 @@ export default function Home() {
           <label htmlFor="github-username"><GithubMark />GitHub username <span className="hint">(coding work — recruiters never see it)</span></label>
           <input id="github-username" value={githubUsername} maxLength={39} onChange={(e) => { setGithubUsername(e.target.value); setPersona(""); }} placeholder="e.g. your-github-name" autoComplete="off" />
           <p className="hint">GitHub is Verity's work-record source today. Only your public work is read, with your permission: 90 days of activity plus your README, code, commits and pull requests, so agents judge the real work, not just counts.</p>
-          {githubUsername.trim() && <p className="hint">We check this public work directly. Please enter your own GitHub username — ownership is not separately verified.</p>}
+          <p className="hint"><b>Whose work is it?</b> Enter your own GitHub username. Today we read that public work directly and do not separately prove the username is yours — that limit is stated, not hidden. The card is bound to your Verity account, and the 5 live questions about that exact work are what a borrowed username cannot answer for you. GitHub sign-in to prove ownership is the next step.</p>
           <label htmlFor="student-name">Your name <span className="hint">(recruiters cannot see it until you reveal it)</span></label>
           <input id="student-name" value={studentName} maxLength={60} onChange={(e) => setStudentName(e.target.value)} placeholder="Your name" autoComplete="name" />
-          {tokens.reviewer && <details className="more-cases reviewer-cases"><summary>Evaluation cases (reviewer)</summary>
-            <p className="hint">Labelled synthetic cases for reviewers and evaluation only. Students connect real GitHub work above.</p>
-            <div className="personas">{[...mainPersonas, ...morePersonas].map(([id, label, desc]) =>
-              <button key={id} className="persona" aria-pressed={persona === id} onClick={() => selectPersona(id)}><span className="persona-copy"><b>{label}</b><span>{desc}</span></span></button>)}</div>
-          </details>}
+          <div className="demo-cases">
+            <h3>See it decide — one click, sample cases</h3>
+            <p className="hint">Labelled synthetic 30-day records, checked live by the same agents. Genuine goes to one live question, padded and fake are flagged for a person — never auto-rejected. Your real GitHub check above is the product; these only show the decisions.</p>
+            <div className="personas">{mainPersonas.map(([id, label, desc]) =>
+              <button key={id} type="button" className="persona" disabled={!!busy || !tokens.student} onClick={() => { selectPersona(id); setConsent(true); act("start", () => start(id), "student"); }}><span className="persona-copy"><b>{label}</b><span>{desc}</span><span className="hint">Run this case →</span></span></button>)}</div>
+            <details className="more-cases"><summary>More sample cases</summary>
+              <div className="personas">{morePersonas.map(([id, label, desc]) =>
+                <button key={id} type="button" className="persona" disabled={!!busy || !tokens.student} onClick={() => { selectPersona(id); setConsent(true); act("start", () => start(id), "student"); }}><span className="persona-copy"><b>{label}</b><span>{desc}</span><span className="hint">Run this case →</span></span></button>)}</div>
+            </details>
+          </div>
           {!!obj(me?.card).credentialId && !hasCard && <div className="notice ok" role="status"><span><b>You are already verified.</b> Your current card shows Work {pct(obj(me?.card).workScore)}, valid until {fmtDate(obj(me?.card).expiresAt)}. Checking again only replaces it if a new card is issued — the old card and its score stay live until then, so a lower re-check never silently changes what recruiters see.</span></div>}
           <label className="consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> I agree to share this work history for verification. My name and GitHub username stay hidden until I choose to reveal my name.</label>
           <button className="btn big" disabled={!!busy || !tokens.student || !consent || (!githubUsername.trim() && !persona) || usage?.remaining === 0} onClick={() => act("start", start)}>{busy === "start" ? <><span className="spinner" />Checking your work…</> : persona ? "Check evaluation case" : "Check my GitHub work"}</button>
@@ -736,6 +759,7 @@ export default function Home() {
           <p className="hint">Scanning the QR on an issued card opens this same check. Nothing else to type.</p>
           <div className="row">
             <button className="btn secondary" disabled={!!busy || !tokens.verifier} onClick={() => act("sample", async () => { const d = await api("/api/credential/sample", tokens.verifier); const id = text(d.credentialId); setCredentialId(id); setIsExample(true); setVerify(null); const q = new URLSearchParams({ credentialId: id, discloseIdentity: "false", verifierId: "employer-demo" }); setVerify(await api(`/api/credential/verify?${q}`, tokens.verifier)); setNotice("This is an example card. A real student's card checks the same way, with their name hidden."); }, "employer")}>{busy === "sample" ? "Opening example…" : isExample ? "Reload example card" : "Open example card"}</button>
+            <button className="btn secondary" disabled={!!busy || !tokens.verifier} onClick={() => act("edited", async () => { const d = await api("/api/credential/sample?edited=1", tokens.verifier); const id = text(d.credentialId); setCredentialId(id); setIsExample(true); setVerify(null); const q = new URLSearchParams({ credentialId: id, discloseIdentity: "false", verifierId: "employer-demo" }); setVerify(await api(`/api/credential/verify?${q}`, tokens.verifier)); setNotice("This example card had its work score raised to 99% after sealing. Watch the seal fail — this is different from a card that is simply not found."); }, "employer")}>{busy === "edited" ? "Editing score…" : "Try an edited card — score raised to 99%"}</button>
             {credentialId && <button className="btn secondary" disabled={!!busy} onClick={() => act("verify", () => loadVerify(false), "employer")}>Check this card again</button>}
             {(credentialId || verify) && <button className="btn secondary" onClick={() => { setCredentialId(""); setVerify(null); setIsExample(false); setPasteCard(""); setNotice(""); }}>Clear — check another card</button>}
           </div>
@@ -749,7 +773,7 @@ export default function Home() {
           {isExample && <p className="example-watermark" aria-label="Example card, not a real student">EXAMPLE — not a real student</p>}
           <p className={`verdict-line ${verify.valid ? "good" : "bad"}`}><ShieldMark bad={!verify.valid} />{verify.valid ? (obj(verify.identity).displayName ? `Genuine card. Name shared: ${text(obj(verify.identity).displayName)}` : "Genuine card. Name hidden.") : text(verify.reason) === "revoked" ? "This card was revoked." : "This card was changed. Do not trust it."}</p>
           {!!verify.valid && <><h3>Summary</h3><p>{text(obj(obj(verify.summaries).en).summary)}</p><h3>सारांश (Hindi)</h3><p lang="hi">{text(obj(obj(verify.summaries).hi).summary)}</p></>}
-          <p className="sub">{verify.valid ? "The work below was checked. The name appears only if the student shares it with you." : "One changed word breaks the seal. Ask the candidate for a fresh card."}</p>
+          <p className="sub">{verify.valid ? "The work below was checked. The name appears only if the student shares it with you." : text(verify.reason) === "signature_mismatch" ? "Seal broken: a score or word on this card was changed after Verity sealed it, so the signature no longer matches. This is not a missing card — it is a changed card. Ask the candidate for a fresh share link." : "One changed word breaks the seal. Ask the candidate for a fresh card."}</p>
           {!!verify.valid && <p className="can-do">Can do: {text(obj(verify.credential).skill)} — proved by checked work over the period below and live answers about that work. Name hidden unless the student shares it.</p>}
           {!!verify.valid && <CardFront cred={obj(verify.credential)} nameLabel={obj(verify.identity).displayName ? `Name shared: ${text(obj(verify.identity).displayName)}` : "Name hidden by the candidate"} />}
           <dl className="dl">
@@ -795,15 +819,10 @@ export default function Home() {
                 })}>Keep reviewing</button></div></td></tr>)}</tbody></table>)}
       </section>}
 
-      {tab === "metrics" && <section className="panel"><h2>How we test</h2>
-        <p className="sub">How accurately Verity separates genuine work from manipulated records, measured on 300 labelled sample cases, including irregular schedules, shared devices, automated, inflated, edited and copied work.</p>
-        <div style={{ maxWidth: 420 }}>{reviewerAccess}</div>
-        <button className="btn" disabled={!!busy || !tokens.reviewer} onClick={() => act("metrics", async () => {
-          if (!tokens.reviewer) throw new Error("Enter the reviewer key first.");
-          setMetrics(await api("/api/metrics", tokens.reviewer));
-        }, "metrics")}>Load results</button>
+      {tab === "metrics" && <section className="panel"><h2>How we test — public results</h2>
+        <p className="sub">How accurately Verity separates genuine work from manipulated records, measured on 300 labelled sample cases, including irregular schedules, shared devices, automated, inflated, edited and copied work. No key needed — these numbers are reported openly.</p>
         {errorBox("metrics")}
-        {!metrics && <div className="empty" style={{ marginTop: 16 }}><b>No results loaded yet</b>Enter the reviewer key above, then load results.</div>}
+        {!metrics && <div className="empty" style={{ marginTop: 16 }}><b>Loading results…</b>Checking all 300 labelled cases on the server.</div>}
         {metrics && <div className="kpis wide" style={{ marginTop: 20 }}>
           <div className="kpi"><small>Cases</small><strong>{text(metrics.cases)}</strong><span>Sample cases</span></div>
           <div className="kpi"><small>Flag accuracy</small><strong>{pct(metrics.precision)}</strong><span>Flagged cases that were right</span></div>
@@ -812,7 +831,12 @@ export default function Home() {
           <div className="kpi red"><small>Fake records missed</small><strong>{pct(metrics.falseNegativeRate)}</strong><span>Uncertain ones go to a person</span></div>
           <div className="kpi"><small>Human review</small><strong>{pct(metrics.humanReviewRate)}</strong><span>Sent to a person, never auto-rejected</span></div>
         </div>}
-        {metrics && <p className="hint" style={{ marginTop: 14 }}>{text(obj(metrics.verificationTime).note)}</p>}
+        {metrics && <><p className="hint" style={{ marginTop: 14 }}>{text(obj(metrics.verificationTime).note)}</p>
+        <h3>By case type — flagged out of total</h3>
+        <table><thead><tr><th>Case type</th><th>Flagged</th><th>Truth</th></tr></thead>
+        <tbody>{Object.entries(obj(metrics.byLabel)).map(([label, v]) => { const row = obj(v); return <tr key={label}><td>{label.replaceAll("_", " ")}</td><td>{text(row.flagged)} of {text(row.cases)}</td><td>{row.manipulated ? "Manipulated" : "Genuine"}</td></tr>; })}</tbody></table>
+        <p className="hint">Blind check shows: {(Array.isArray(metrics.fieldsDisclosedInBlindVerify) ? metrics.fieldsDisclosedInBlindVerify as string[] : []).join(", ")}. Never shown: {(Array.isArray(metrics.fieldsNeverDisclosedInBlindVerify) ? metrics.fieldsNeverDisclosedInBlindVerify as string[] : []).join(", ")}.</p>
+        <p className="hint">Confusion: {text(obj(metrics.confusion).truePositives)} fake caught · {text(obj(metrics.confusion).falsePositives)} genuine wrongly flagged · {text(obj(metrics.confusion).trueNegatives)} genuine cleared · {text(obj(metrics.confusion).falseNegatives)} fake missed. Missed and uncertain cases go to a person, never an automatic rejection.</p></>}
       </section>}
     </>}</main>
     {confirm && <div className="modal-backdrop" role="presentation" onClick={() => setConfirm(null)}>
@@ -827,6 +851,7 @@ export default function Home() {
     <footer className="footer"><span>Verity · Proof over Profiles</span>
       <a href="/privacy">Privacy</a><a href="/terms">Terms</a>
       <a href="https://github.com/thiteswapnil1212-hue/verity/issues" target="_blank" rel="noreferrer">Contact</a>
+      <button type="button" className="btn text-btn" onClick={() => switchTab("metrics")}>How we test</button>
       <button type="button" className="btn text-btn" onClick={() => switchTab("reviewer")}>Reviewer sign-in</button>
     </footer>
     </div>

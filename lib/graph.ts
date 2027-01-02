@@ -6,6 +6,7 @@ import { evidenceAgent, integrityAgent, assessmentAgent } from "./agents.ts";
 import type { EvidenceSource } from "./contracts.ts";
 import type { ActivityRecord } from "./data.ts";
 import { assessIntegrity, type IntegrityRecord } from "./integrity.ts";
+import { assessMlIntegrity } from "./ml-integrity.ts";
 
 export type VerificationInput = {
   verificationId: string;
@@ -101,22 +102,26 @@ export function createVerificationGraph(agents: AgentSet = { evidence: evidenceA
       // Deterministic integrity signal is authoritative: an LLM "clear"
       // recommendation can never override requiresHumanReview.
       const deterministic = assessIntegrity({ records: state.integrityRecords });
+      // ML suspicion may only add a human review; it never clears a
+      // deterministic flag and never rejects.
+      const ml = assessMlIntegrity(state.integrityRecords);
       const result = await agents.integrity({ records: state.integrityRecords, priorIntegrity: deterministic, parameterSummary: state.parameterSummary, ragEvidence: state.ragEvidence });
       if (result.status === "unavailable") return { llmUnavailable: true,
         // Deterministic integrity is authoritative either way: flagged
         // records go to a human, clean records proceed to the challenge.
-        outcome: deterministic.requiresHumanReview ? "human_review" as const : null,
-        integrityRisk: deterministic.risk, integrityRequiresReview: deterministic.requiresHumanReview,
-        verification: { status: deterministic.requiresHumanReview ? "needs_human_review" as const : "assessing" as const, phase: "integrity" as const, updatedAt: new Date().toISOString() },
-        trace: [event("integrity", "llm_unavailable", { reason: result.reason, modelsAttempted: (result.modelsAttempted ?? []).join(","), deterministicRisk: deterministic.risk, fallback: "deterministic_integrity", reasonCodes: deterministic.reasonCodes.join(",") })] };
+        outcome: deterministic.requiresHumanReview || ml.requiresHumanReview ? "human_review" as const : null,
+        integrityRisk: deterministic.risk, integrityRequiresReview: deterministic.requiresHumanReview || ml.requiresHumanReview,
+        verification: { status: deterministic.requiresHumanReview || ml.requiresHumanReview ? "needs_human_review" as const : "assessing" as const, phase: "integrity" as const, updatedAt: new Date().toISOString() },
+        trace: [event("integrity", "llm_unavailable", { reason: result.reason, modelsAttempted: (result.modelsAttempted ?? []).join(","), deterministicRisk: deterministic.risk, fallback: "deterministic_integrity", reasonCodes: deterministic.reasonCodes.join(","), mlSuspicion: ml.suspicionScore, mlBand: ml.band, mlRequiresReview: ml.requiresHumanReview })] };
       const requiresReview = deterministic.requiresHumanReview
+        || ml.requiresHumanReview
         || result.value.integrity.requiresHumanReview
         || result.value.recommendation === "human_review";
       return { integrityRisk: deterministic.risk,
         integrityRequiresReview: requiresReview,
         outcome: requiresReview ? "human_review" as const : null,
         verification: { status: requiresReview ? "needs_human_review" as const : "assessing" as const, phase: "integrity" as const, updatedAt: new Date().toISOString() },
-        trace: [event("integrity", "integrity_recommendation", { provider: result.provider, model: result.model ?? "unknown", recommendation: result.value.recommendation, risk: deterministic.risk, deterministicRequiresReview: deterministic.requiresHumanReview, reasonCodes: deterministic.reasonCodes.join(","), evidenceReferences: deterministic.evidenceReferences.join(",") })] };
+        trace: [event("integrity", "integrity_recommendation", { provider: result.provider, model: result.model ?? "unknown", recommendation: result.value.recommendation, risk: deterministic.risk, deterministicRequiresReview: deterministic.requiresHumanReview, reasonCodes: deterministic.reasonCodes.join(","), evidenceReferences: deterministic.evidenceReferences.join(","), mlSuspicion: ml.suspicionScore, mlBand: ml.band, mlRequiresReview: ml.requiresHumanReview, mlTopReasons: ml.topReasons.join("; ") })] };
     })
     .addNode("challenge", async (state) => {
       const resumed = state.challengeScore === undefined

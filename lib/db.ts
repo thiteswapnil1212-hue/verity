@@ -319,6 +319,27 @@ export async function consumeRateLimitDb(bucket: string, limit: number, windowSe
   return (rows[0]?.hits ?? limit + 1) <= limit;
 }
 
+/** Daily usage counter: consume one hit and return the new total.
+ *  Undefined when no database, so callers fall back to memory. The bucket
+ *  carries the calendar date, so the window never resets it early. */
+export async function consumeUsageDb(bucket: string): Promise<number | undefined> {
+  const rows = await query<{ hits: number }>(
+    `INSERT INTO rate_limits (bucket, window_start, hits) VALUES ($1, now(), 1)
+     ON CONFLICT (bucket) DO UPDATE SET hits = rate_limits.hits + 1
+     RETURNING hits`,
+    [bucket],
+  );
+  if (!rows) return undefined;
+  return rows[0]?.hits;
+}
+
+/** Read today's usage without consuming. Undefined when no database. */
+export async function peekUsageDb(bucket: string): Promise<number | undefined> {
+  const rows = await query<{ hits: number }>("SELECT hits FROM rate_limits WHERE bucket = $1", [bucket]);
+  if (!rows) return undefined;
+  return rows[0]?.hits ?? 0;
+}
+
 /** Atomically mark a token consumed across instances. True = first use,
  *  false = replay, undefined = no database (caller uses memory). */
 export async function consumeTokenDb(tokenHash: string): Promise<boolean | undefined> {

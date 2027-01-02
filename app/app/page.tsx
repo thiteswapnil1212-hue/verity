@@ -97,7 +97,7 @@ function CardFront({ cred, nameLabel }: { cred: Json; nameLabel: string }) {
     </div>
     <div className="kpis card-kpis">
       <div className="kpi"><small>Work</small><strong>{pct(cred.workScore)}</strong><span>{levelText(cred.workScore).split(" — ")[0]}</span></div>
-      <div className="kpi blue"><small>Confidence</small><strong>{pct(obj(cred.confidence).score)}</strong><span>How much work was seen</span></div>
+      <div className="kpi blue"><small>Record completeness</small><strong>{pct(obj(cred.confidence).score)}</strong><span>How complete the record is — not trust</span></div>
       <div className="kpi amber kpi-trust"><small>Trust check</small><strong>{trustText(cred.integrityStatus)}</strong><span>Copy / automation check</span></div>
     </div>
     <p className="card-method"><b>How checked:</b> {methodText(cred)} · Issued by {text(cred.issuer)} on {fmtDate(cred.issuedAt)}</p>
@@ -128,7 +128,7 @@ async function downloadCard(cred: Json, nameLabel: string, format: "png" | "pdf"
   x.font = "600 26px Satoshi, sans-serif"; x.fillStyle = "#2f5d1e"; x.fillText(levelText(cred.workScore), 56, 240);
   const cols: [string, string, string][] = [
     ["WORK", pct(cred.workScore), levelText(cred.workScore).split(" — ")[0]],
-    ["CONFIDENCE", pct(obj(cred.confidence).score), "How much work was seen"],
+    ["RECORD COMPLETENESS", pct(obj(cred.confidence).score), "Complete record — not trust"],
     ["TRUST CHECK", trustText(cred.integrityStatus), "Copy / automation check"],
   ];
   cols.forEach(([label, value, note], i) => {
@@ -427,7 +427,7 @@ export default function Home() {
   const integrityReasons = Array.isArray(integrity.reasonCodes) ? (integrity.reasonCodes as string[]) : [];
   const hasCard = !!obj(run?.credential).id;
   const captainText = hasCard ? "Proof card issued" : viva ? "5 questions about your project" : challenge ? "One live question first" : run?.outcome === "human_review" ? "A person will review this" : statusText(run?.outcome);
-  const captainWhy = hasCard ? (activeDays < 5 ? "The work record is thin, so confidence is low — but no machine pattern was found and the live answer proved ownership, so the card is issued with that limit shown." : "The work is real, no machine pattern was found, and the live answer proved ownership.")
+  const captainWhy = hasCard ? (activeDays < 5 ? "The work record is thin, so record is thin — but no machine pattern was found and the live answer proved ownership, so the card is issued with that limit shown." : "The work is real, no machine pattern was found, and the live answer proved ownership.")
     : viva ? "The work looks real so far. Five short questions about your own project prove it is really yours."
     : challenge ? "The work looks real so far. One quick live question proves it is really yours."
     : run?.outcome === "human_review" ? `Routed to human review because ${integrityReasons.length ? integrityReasons.map(reasonText).join("; ").toLowerCase() : "the agents did not agree enough to issue a card safely"}. This is not a rejection — a person sees the same evidence and decides next.`
@@ -439,8 +439,8 @@ export default function Home() {
     return [recommendationText(obj(t.details).recommendation), agentSource(t)].filter(Boolean).join(" ");
   };
   const checkers = [
-    { name: "Agent 1 · Evidence — enough work?", warn: text(obj(agentEvent("evidence")?.details).recommendation) === "collect_more", waiting: !run, body: run ? `${activeDays} active day${activeDays === 1 ? "" : "s"} in the last 90 days${activeDays ? `: ${evidence.filter((e) => Number(e.tasks) > 0).slice(0, 6).map((e) => `${fmtDate(e.date)} (${text(e.tasks)} task${Number(e.tasks) === 1 ? "" : "s"})`).join(", ")}${activeDays > 6 ? ", and more" : ""}` : ""}. ${activeDays < 5 ? (hasCard ? "That is thin evidence on its own, so confidence stays low — the card was issued only because the live answer proved ownership and no machine pattern was found." : "That is thin evidence, so confidence stays low — it is not treated as a machine pattern.") : "Enough to check properly."}` : "Waiting for the work record.", source: agentLine("evidence") },
-    { name: "Agent 2 · Integrity — copied or automated?", warn: text(integrity.risk) !== "low", waiting: !run, body: !run ? "Waiting." : integrityReasons.length ? integrityReasons.map(reasonText).join(". ") + "." : "No copy or machine pattern found.", source: agentLine("integrity") },
+    { name: "Agent 1 · Evidence — enough work?", warn: text(obj(agentEvent("evidence")?.details).recommendation) === "collect_more" || (!!run && activeDays < 5), waiting: !run, body: run ? `${activeDays} active day${activeDays === 1 ? "" : "s"} in the ${evidence.length}-day record${activeDays ? `: ${evidence.filter((e) => Number(e.tasks) > 0).slice(0, 6).map((e) => `${fmtDate(e.date)} (${text(e.tasks)} task${Number(e.tasks) === 1 ? "" : "s"})`).join(", ")}${activeDays > 6 ? ", and more" : ""}` : ""}. ${text(obj(agentEvent("evidence")?.details).recommendation) === "collect_more" ? "More work evidence is needed before this can be called enough." : activeDays < 5 ? (hasCard ? "That is thin evidence on its own — the card was issued only because the live answer proved ownership and no machine pattern was found." : "That is thin evidence — it is not treated as a machine pattern.") : "Enough work to check properly."}` : "Waiting for the work record.", source: agentLine("evidence") },
+    { name: "Agent 2 · Integrity — copied or automated?", warn: !!run && (text(integrity.risk) !== "low" || ["deeper_check","human_review"].includes(text(obj(agentEvent("integrity")?.details).recommendation))), waiting: !run, body: !run ? "Waiting." : integrityReasons.length ? integrityReasons.map(reasonText).join(". ") + "." : ["deeper_check","human_review"].includes(text(obj(agentEvent("integrity")?.details).recommendation)) ? "A closer look is needed before this can be called clear." : "No copy or machine pattern found.", source: agentLine("integrity") },
     { name: "Agent 3 · Assessment — really yours?", warn: false, waiting: !hasCard && !agentEvent("assessment"), body: hasCard ? (run?.source === "github" ? "5 viva questions about their own project answered well — the work is really theirs." : "1 live question answered well — the sample work checks out.") : viva ? "Five questions about your own project, below. This agent judges your answers." : challenge ? "One live question remains, below. This agent judges your answer." : run?.outcome === "human_review" ? "Not reached — the Captain sent the case to a person first." : "Waiting for the live question.", source: agentLine("assessment") },
   ];
   const captainRoute = hasCard ? "card" : (challenge || viva) ? "question" : run?.outcome === "human_review" ? "review" : "";
@@ -540,11 +540,11 @@ export default function Home() {
                 <li><b>Meanwhile:</b> more public work over the coming days makes the next check stronger. You have not been rejected.</li></ol></div>}
               <div className="kpis">
                 <div className="kpi"><small>Work</small><strong>{pct(skill.aggregateScore)}</strong><span>Based on your activity</span></div>
-                <div className="kpi blue"><small>Confidence</small><strong>{pct(confidence.score)}</strong><span>{run.outcome === "human_review" ? "How complete the records are" : `${text(confidence.band)} confidence`}</span></div>
+                <div className="kpi blue"><small>Record completeness</small><strong>{pct(confidence.score)}</strong><span>{run.outcome === "human_review" ? "Complete records can still be fake — trust check decides" : "How complete the record is — not trust"}</span></div>
                 <div className={`kpi kpi-trust ${text(integrity.risk) === "low" ? "" : text(integrity.risk) === "high" ? "red" : "amber"}`}><small>Concern</small><strong>{trustText(integrity.risk)}</strong><span>{Array.isArray(integrity.reasonCodes) && integrity.reasonCodes.length ? (integrity.reasonCodes as string[]).map(reasonText).join(" · ") : "No concerns found"}</span></div>
               </div>
               {Array.isArray(run.scoreReasons) && (run.scoreReasons as string[]).length > 0 && <div className="next-steps"><h3>Why these scores</h3><ul className="proves">{(run.scoreReasons as string[]).map((r) => <li key={r}>{r}</li>)}</ul></div>}
-              <p className="hint score-note">{scoreNote || "Work is how strong the activity looks. Confidence is how complete the record is; the trust check beside it says whether anything looked fake. A thin record can still be genuine, it just earns lower confidence."}</p>
+              <p className="hint score-note">{scoreNote || "Work is how strong the activity looks. Record completeness is only how much record was seen — a complete record can still be fake. The trust check beside it says whether anything looked fake. A thin record can still be genuine."}</p>
               <details className="access"><summary>See the detail — activity and scores</summary>
               {arr(run.parameters).length > 0 && <><h3>12 work parameters — evidence and reasons</h3>
               <table><thead><tr><th>Parameter</th><th>Score</th><th>Evidence</th></tr></thead>
@@ -563,7 +563,7 @@ export default function Home() {
               <table><thead><tr><th>Area</th><th>Score</th><th>What it affects</th></tr></thead>
                 <tbody>{parameters.map((p) => { const notYet = text(p.parameter) === "live_challenge" && !obj(run.credential).id && Number(p.score) === 0; return <tr key={text(p.parameter)}><td>{areaText(p.parameter)}</td>
                   <td className="score-cell">{notYet ? <span className="badge grey">Not yet</span> : <><div className="bar"><i className={Number(p.score) >= 0.45 ? "" : Number(p.score) >= 0.3 ? "mid" : "low"} style={{ "--w": pct(p.score) } as CSSProperties} /></div>{pct(p.score)}</>}</td>
-                  <td>{p.contributesToSkillEvidence ? <span className="badge">Your work score</span> : <span className="badge grey">Confidence only</span>}</td></tr>; })}</tbody></table>
+                  <td>{p.contributesToSkillEvidence ? <span className="badge">Your work score</span> : <span className="badge grey">Completeness only</span>}</td></tr>; })}</tbody></table>
               </details>
             </section>
             {challenge && <section className="panel" aria-labelledby="ch-h" ref={challengeRef}><div className="row between"><h2 id="ch-h">One live question</h2>
@@ -596,7 +596,7 @@ export default function Home() {
               <CardFront cred={{ ...obj(run.credential), workScore: obj(run.credential).workScore ?? skill.aggregateScore }} nameLabel="Name hidden from recruiters" />
               <dl className="dl">
                 <dt>Work period</dt><dd>{fmtDate(obj(obj(run.credential).evidencePeriod).start)} to {fmtDate(obj(obj(run.credential).evidencePeriod).end)}</dd>
-                <dt>Why this score</dt><dd>{Array.isArray(obj(run.credential).scoreReasons) && (obj(run.credential).scoreReasons as string[]).length ? (obj(run.credential).scoreReasons as string[]).join(" ") : "Work, confidence and trust are shown separately above."}</dd>
+                <dt>Why this score</dt><dd>{Array.isArray(obj(run.credential).scoreReasons) && (obj(run.credential).scoreReasons as string[]).length ? (obj(run.credential).scoreReasons as string[]).join(" ") : "Work, record completeness and trust are shown separately above."}</dd>
                 <dt>Your name</dt><dd>{["Your name", ""].includes(text(obj(run.persona).displayName)) ? "Not added yet — add it in My profile when you are ready to reveal it." : text(obj(run.persona).displayName)} — <b>Name hidden</b> from recruiters. No college, no GitHub username, no repo names are shared.</dd>
                 <dt>सारांश (Hindi)</dt><dd lang="hi">यह कार्ड आपके जाँचे गए कार्य का सार है। नाम तभी दिखेगा जब आप स्वयं अनुमति दें।</dd>
 </dl>
@@ -673,7 +673,7 @@ export default function Home() {
             {obj(me?.card).credentialId ? <div className="next-steps"><h3>My proof card<VerifiedBadge /></h3>
               <dl className="dl"><dt>Skill</dt><dd>{text(obj(me?.card).skill)}</dd>
               <dt>Work</dt><dd>{pct(obj(me?.card).workScore)}</dd>
-              <dt>Confidence</dt><dd>{pct(obj(me?.card).confidence)} · {trustText(obj(me?.card).integrityStatus)}</dd>
+              <dt>Record completeness</dt><dd>{pct(obj(me?.card).confidence)} · {trustText(obj(me?.card).integrityStatus)}</dd>
               <dt>Valid until</dt><dd>{fmtDate(obj(me?.card).expiresAt)}{obj(me?.card).revoked ? " · Revoked" : ""}</dd>
               <dt>Name</dt><dd><b>Name hidden</b> in search. Recruiters must ask, you decide.</dd></dl>
               {obj(me?.card).credentialId ? <div className="row"><button className="btn secondary" onClick={() => { setCredentialId(text(obj(me?.card).credentialId)); switchTab("employer"); act("verify", () => loadVerify(false, text(obj(me?.card).credentialId)), "employer"); }}>Preview as recruiter</button><button className="btn secondary" onClick={() => act("copy2", async () => { await navigator.clipboard.writeText(`${window.location.origin}/app?tab=employer&card=${encodeURIComponent(text(obj(me?.card).credentialId))}`); setNotice("Share link copied."); })}>Copy share link</button></div> : null}
@@ -704,7 +704,7 @@ export default function Home() {
         <h2>Find verified students</h2>
         <p className="sub">Search by skill only — no name, no college, no GitHub username. Judge the work first, then ask for the name.</p>
         {!account || text(account.role) !== "recruiter" ? <div className="empty"><b>Recruiter account needed</b>{account ? "You are signed in as a student. Sign out first, then create a recruiter account to search verified students." : "Create a recruiter account to search verified students."}
-          <div className="gate-preview"><h3>Preview — what recruiters see</h3><dl className="dl"><dt>Skill</dt><dd>TypeScript programming · Name hidden</dd><dt>Work</dt><dd>77% · Confidence 85% · No concerns</dd><dt>Next step</dt><dd>Shortlist first, then request the name. Student decides.</dd></dl></div><div className="row">{account
+          <div className="gate-preview"><h3>Preview — what recruiters see</h3><dl className="dl"><dt>Skill</dt><dd>TypeScript programming · Name hidden</dd><dt>Work</dt><dd>77% · Record completeness 85% · No concerns</dd><dt>Next step</dt><dd>Shortlist first, then request the name. Student decides.</dd></dl></div><div className="row">{account
             ? <button className="btn" disabled={!!busy} onClick={() => act("logout", async () => { await api("/api/auth/logout", "", { method: "POST", body: "{}" }); setAccount(null); setMe(null); setAuthForm({ ...authForm, role: "recruiter", mode: "register" }); setNotice("Signed out. Now create your recruiter account."); switchTab("account"); }, "recruiter")}>Sign out and create recruiter account</button>
             : <button className="btn" onClick={() => { setAuthForm({ ...authForm, role: "recruiter", mode: "register" }); switchTab("account"); }}>Create recruiter account</button>}</div></div> : <>
         <div className="find-filters">
@@ -734,7 +734,7 @@ export default function Home() {
             {profiles.slice(0, visibleProfiles).map((pr) => <div key={text(pr.credentialId)} className="next-steps find-card">
             <h3>{text(pr.skill)} {pr.revealedName ? `· ${text(pr.revealedName)}` : "· Name hidden"}{!pr.sample && <VerifiedBadge />}</h3>
             {pr.sample ? <p className="sample-badge">Sample profile — demo, not a real student</p> : <p className="sample-badge real-badge">Real verified student</p>}
-            <p className="card-method"><b>{levelText(pr.workScore)}</b> · Work {pct(pr.workScore)} · Confidence {pct(pr.confidence)} · {trustText(pr.integrityStatus)}</p>
+            <p className="card-method"><b>{levelText(pr.workScore)}</b> · Work {pct(pr.workScore)} · Record completeness {pct(pr.confidence)} · {trustText(pr.integrityStatus)}</p>
             <div className="evidence-cols">
               <div><h4>Strongest evidence</h4>{arr(pr.strongest).length ? <ul className="proves">{arr(pr.strongest).map((x) => <li key={text(x.label)}>{text(x.label)} — {pct(x.score)}</li>)}</ul> : <p className="hint">No parameter scored strongly yet — check the card detail.</p>}</div>
               <div><h4>Probe in interview</h4>{arr(pr.probe).length ? <ul className="proves">{arr(pr.probe).map((x) => <li key={text(x.label)}>{text(x.label)} — {pct(x.score)}</li>)}</ul> : <p className="hint">No weak parameter. Ask about the strongest work.</p>}</div>
@@ -778,7 +778,7 @@ export default function Home() {
           {!!verify.valid && <CardFront cred={obj(verify.credential)} nameLabel={obj(verify.identity).displayName ? `Name shared: ${text(obj(verify.identity).displayName)}` : "Name hidden by the candidate"} />}
           <dl className="dl">
             <dt>Work period</dt><dd>{fmtDate(obj(obj(verify.credential).evidencePeriod).start)} to {fmtDate(obj(obj(verify.credential).evidencePeriod).end)}</dd>
-            <dt>What you can see</dt><dd>Skill, evidence level, work period, confidence, trust check and every parameter below. Name: {obj(verify.identity).displayName ? "shared by the candidate" : "hidden"}. No college, no GitHub username, no repo names.</dd>
+            <dt>What you can see</dt><dd>Skill, evidence level, work period, record completeness, trust check and every parameter below. Name: {obj(verify.identity).displayName ? "shared by the candidate" : "hidden"}. No college, no GitHub username, no repo names.</dd>
           </dl>
           {arr(obj(verify.credential).parameters).length > 0 && <><h3>Why these scores</h3>
           {Array.isArray(obj(verify.credential).scoreReasons) && <ul className="proves">{(obj(verify.credential).scoreReasons as string[]).map((r) => <li key={r}>{r}</li>)}</ul>}

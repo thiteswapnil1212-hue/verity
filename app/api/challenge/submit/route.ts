@@ -50,14 +50,19 @@ export async function POST(request: Request): Promise<Response> {
     : undefined;
   if (parsed.value.token.includes(".") && !attemptPayload) return errorResponse(400, "invalid_attempt", "Challenge attempt is invalid or expired.");
   if (attemptPayload && attemptPayload.verificationId !== parsed.value.verificationId) return errorResponse(400, "invalid_attempt", "Challenge attempt belongs to another verification.");
-  if (attemptPayload && attemptPayload.subject !== subject) return errorResponse(403, "forbidden", "Verification belongs to another student.");
+  // Sample attempts carry a sample subject so they can never claim or
+  // replace the signed-in student's real card; the signed token itself
+  // is the possession proof for that sample run.
+  const tokenSubject = typeof attemptPayload?.subject === "string" ? attemptPayload.subject : subject;
+  const effectiveSubject = tokenSubject.startsWith("sample:") ? tokenSubject : subject;
+  if (attemptPayload && attemptPayload.subject !== effectiveSubject) return errorResponse(403, "forbidden", "Verification belongs to another student.");
   let row = apiState.verifications.get(parsed.value.verificationId);
   if (!row && attemptPayload) {
-    row = { id: parsed.value.verificationId, subject, persona: String(attemptPayload.personaId ?? "unknown"), displayName: String(attemptPayload.displayName ?? "Synthetic persona"), outcome: "challenge_required", trace: [], reasons: [], evidenceReferences: [] };
+    row = { id: parsed.value.verificationId, subject: effectiveSubject, persona: String(attemptPayload.personaId ?? "unknown"), displayName: String(attemptPayload.displayName ?? "Synthetic persona"), outcome: "challenge_required", trace: [], reasons: [], evidenceReferences: [] };
     apiState.verifications.set(row.id, row);
   }
   if (!row) return errorResponse(404, "not_found", "Verification not found.");
-  if (row.subject !== subject) return errorResponse(403, "forbidden", "Verification belongs to another student.");
+  if (row.subject !== effectiveSubject) return errorResponse(403, "forbidden", "Verification belongs to another student.");
   if (!attemptPayload && apiState.tokenVerification.get(parsed.value.token) !== parsed.value.verificationId) return errorResponse(400, "invalid_attempt", "Challenge attempt is invalid or belongs to another verification.");
   const retries = typeof attemptPayload?.retries === "number" ? attemptPayload.retries : apiState.challengeRetryCounts.get(parsed.value.verificationId) ?? 0;
   if (retries >= 2) return errorResponse(409, "retry_limit", "Challenge retry limit reached.");
@@ -103,7 +108,7 @@ export async function POST(request: Request): Promise<Response> {
       const challenge = visibleChallenge(nextId);
       if (!challenge) return errorResponse(503, "challenge_unavailable", "Retry challenge is unavailable.");
       const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-      const token = await signStatelessToken({ kind: "challenge_attempt", verificationId: row.id, personaId: row.persona, displayName: row.displayName, subject, challengeId: challenge.id, retries: retries + 1, expiresAt, ...(carry ?? {}) });
+      const token = await signStatelessToken({ kind: "challenge_attempt", verificationId: row.id, personaId: row.persona, displayName: row.displayName, subject: effectiveSubject, challengeId: challenge.id, retries: retries + 1, expiresAt, ...(carry ?? {}) });
       apiState.tokenVerification.set(token, row.id);
       return json({ result: scored.result, finalDecision: "challenge_required", ...(metrics ? { metrics } : {}), challenge: { challengeId: challenge.id, operation: challenge.operation, prompt: challenge.prompt, visibleTests: challenge.visibleExamples, token, expiresAt }, trace: resumed.trace });
     }
@@ -112,7 +117,7 @@ export async function POST(request: Request): Promise<Response> {
     let credential: Record<string, unknown> | undefined;
     if (resumed.outcome === "issue" || resumed.outcome === "issue_with_limitations") {
       credential = await issueProofCard({
-        subject, displayName: row.displayName,
+        subject: effectiveSubject, displayName: row.displayName,
         skill: carry?.skill ?? persona?.skill ?? "Python programming",
         periodStart: carry?.periodStart ?? persona?.records[0]?.date ?? new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10),
         periodEnd: persona?.records.at(-1)?.date ?? new Date().toISOString().slice(0, 10),
@@ -126,7 +131,7 @@ export async function POST(request: Request): Promise<Response> {
     if (row.outcome === "human_review") {
       await recordReviewCase({ verificationId: row.id, personaId: row.persona, displayName: row.displayName, subject: row.subject, reasons: row.reasons, evidenceReferences: row.evidenceReferences });
     }
-    await recordAudit(subject, "challenge_submitted", row.id, { outcome: row.outcome, score: scored.result.score });
+    await recordAudit(effectiveSubject, "challenge_submitted", row.id, { outcome: row.outcome, score: scored.result.score });
     const reviewCaseToken = row.outcome === "human_review"
       ? await makeReviewCaseToken({ verificationId: row.id, personaId: row.persona, displayName: row.displayName, subject: row.subject, reasons: row.reasons, evidenceReferences: row.evidenceReferences, synthetic: true })
       : undefined;

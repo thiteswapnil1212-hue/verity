@@ -14,7 +14,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!credential) return errorResponse(404, "not_found", "Credential not found.");
   const identityPayload = parsed.value.identityToken ? await verifyStatelessToken(parsed.value.identityToken, "identity_claim") : undefined;
   const owner = apiState.credentialOwners.get(credential.id) ?? (typeof identityPayload?.owner === "string" ? identityPayload.owner : undefined) ?? (credential.pseudonymousSubject === student ? student : undefined);
-  if (owner !== student) return errorResponse(403, "forbidden", "Credential belongs to another student.");
+  if (owner !== student && !(owner?.startsWith("sample:") && owner.endsWith(`:${student}`))) return errorResponse(403, "forbidden", "Credential belongs to another student.");
   for (const key of [...apiState.grants.keys()]) if (key.startsWith(`${credential.pseudonymousSubject}:`)) apiState.grants.delete(key);
   // Tombstone first: even if the DB write fails, this instance will not
   // honour an old signed disclosure token again.

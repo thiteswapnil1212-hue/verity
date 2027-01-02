@@ -223,21 +223,23 @@ export type RetrievedEvidence = {
   score: number;
 };
 
-/** Hybrid retrieval: vector similarity + keyword overlap, at most two
- *  chunks per document so one big file cannot crowd out the rest. */
-export async function retrieveEvidence(
-  index: RagIndex,
+/** A chunk with its vector similarity already computed — by the
+ *  pgvector store in the database, or in memory below. */
+export type VectorCandidate = RagChunk & { vectorScore: number };
+
+/** Hybrid ranking shared by both retrieval paths: vector similarity +
+ *  keyword overlap, at most two chunks per document so one big file
+ *  cannot crowd out the rest. */
+export function rankVectorCandidates(
+  candidates: readonly VectorCandidate[],
   query: string,
   limit = 5,
-): Promise<RetrievedEvidence[]> {
-  if (index.chunks.length === 0) return [];
-  const { vectors } = await embedTexts([query], index.embeddingSource);
-  const queryVector = vectors[0];
+): RetrievedEvidence[] {
   const queryTokens = new Set(tokenize(query).filter((t) => t.length > 2));
-  const scored = index.chunks
+  const scored = candidates
     .map((chunk) => ({
       chunk,
-      score: 0.7 * Math.max(cosine(queryVector, chunk.embedding), 0)
+      score: 0.7 * Math.max(chunk.vectorScore, 0)
         + 0.3 * keywordScore(queryTokens, `${chunk.title} ${chunk.text}`),
     }))
     .sort((a, b) => b.score - a.score);
@@ -259,6 +261,21 @@ export async function retrieveEvidence(
     });
   }
   return picked;
+}
+
+/** In-memory retrieval over a freshly built index (verification start,
+ *  and the fallback when the pgvector store is unavailable). */
+export async function retrieveEvidence(
+  index: RagIndex,
+  query: string,
+  limit = 5,
+): Promise<RetrievedEvidence[]> {
+  if (index.chunks.length === 0) return [];
+  const { vectors } = await embedTexts([query], index.embeddingSource);
+  const queryVector = vectors[0];
+  return rankVectorCandidates(
+    index.chunks.map((chunk) => ({ ...chunk, vectorScore: cosine(queryVector, chunk.embedding) })),
+    query, limit);
 }
 
 /** Cited evidence pack for an agent prompt. Empty retrieval is stated

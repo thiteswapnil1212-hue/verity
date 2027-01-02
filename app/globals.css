@@ -1612,3 +1612,8 @@ h1,h2,h3,h4,.lp-hero h1,.lp-big,.brand-name,.lp-brand,.captain strong,.verdict-l
 .usage-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0 0;font-size:14px;color:var(--tx2,#3d4740)}
 .usage-pill{display:inline-block;font-weight:700;border:1px solid #b9d69a;background:#eef6e4;color:#2f5d1e;border-radius:999px;padding:5px 14px}
 .usage-pill.empty{border-color:#e3b3a7;background:#fbeae5;color:#8a3520}
+.demo-cases{margin:18px 0 6px;padding:16px;border:1px solid var(--line,#ddd8c8);border-radius:14px;background:rgba(255,255,255,.55)}
+.demo-cases h3{margin:0 0 6px;font-size:17px}
+.demo-cases .personas{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-top:10px}
+.demo-cases .persona{cursor:pointer}
+.demo-cases .persona:disabled{opacity:.55;cursor:wait}

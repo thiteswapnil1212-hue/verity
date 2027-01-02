@@ -21,6 +21,9 @@ test("database helpers fall back honestly without DATABASE_URL", async () => {
   assert.equal(await db.findCredential("missing"), undefined);
   assert.equal(await db.findGrantDisplayName("subject", "verifier"), undefined);
   assert.equal(await db.listOpenReviewCases(), undefined);
+  assert.equal(await db.grantRevoked("subject", "verifier"), undefined);
+  assert.equal(await db.saveRagChunks("v1", [{ id: "d#0", docId: "d", kind: "code", repo: "r", title: "t", text: "x".repeat(30), embedding: [0.1] }], "hashing"), false);
+  assert.equal(await db.deleteRagChunks("v1"), false);
   assert.equal(await db.recordReviewDecision("v1", "continue_review"), false);
 });
 

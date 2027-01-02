@@ -5,12 +5,14 @@ import { POST as startChallenge } from "../app/api/challenge/start/route.ts";
 import { POST as submitChallenge, setVerificationResumerForTest } from "../app/api/challenge/submit/route.ts";
 import { GET as verifyCredential } from "../app/api/credential/verify/route.ts";
 import { POST as createGrant } from "../app/api/disclosure/grant/route.ts";
+import { POST as revokeGrant } from "../app/api/disclosure/revoke/route.ts";
 import { GET as reviewQueue, POST as reviewQueuePost } from "../app/api/review/queue/route.ts";
 import { POST as reviewDecision } from "../app/api/review/decide/route.ts";
 import { GET as metrics } from "../app/api/metrics/route.ts";
 import { GET as trace } from "../app/api/trace/route.ts";
 import { GET as status } from "../app/api/status/route.ts";
-import { apiState, auth as roleAuth, makeDemoSession, seedDemoCredential } from "../lib/api.ts";
+import { apiState, auth as roleAuth, makeDemoSession, makeReviewCaseToken, seedDemoCredential } from "../lib/api.ts";
+import { validateCitations, validateEvidenceReferences } from "../lib/rag.ts";
 
 process.env.VERITY_STUDENT_TOKEN = "test-student-token";
 process.env.VERITY_REVIEWER_TOKEN = "test-reviewer-token";
@@ -150,7 +152,7 @@ test("challenge retry returns a new attempt and issues no credential", async () 
   assert.equal(grant.status, 200);
   const grantBody = await grant.json();
   assert.ok(grantBody.disclosureToken);
-  apiState.credentials.clear(); apiState.identities.clear(); apiState.grants.clear();
+  apiState.credentials.clear(); apiState.identities.clear();
   const disclosed = await verifyCredential(new Request(`http://localhost/api/credential/verify?credentialId=${encodeURIComponent(secondBody.credential.id)}&discloseIdentity=true&verifierId=viewer-2&disclosureToken=${encodeURIComponent(grantBody.disclosureToken)}`, { headers: auth(process.env.VERITY_VERIFIER_TOKEN) }));
   const disclosedBody = await disclosed.json();
   assert.equal(disclosedBody.synthetic, true);
@@ -192,4 +194,57 @@ test("demo sessions authorize student and employer but never reviewer", async ()
   assert.equal(roleAuth(request("/api/review/queue", "GET", undefined, student), "reviewer"), undefined);
   assert.equal(roleAuth(request("/api/verification/start", "POST", {}, verifier), "student"), undefined);
   assert.equal(roleAuth(request("/api/verification/start", "POST", {}, student + "x"), "student"), undefined);
+});
+
+test("name revoke is enforced: old signed disclosure token stops revealing", async () => {
+  const credential = await seedDemoCredential();
+  apiState.credentials.set(credential.id, credential);
+  apiState.credentialOwners.set(credential.id, "student-demo");
+  apiState.identities.set(credential.pseudonymousSubject, { pseudonymousSubject: credential.pseudonymousSubject, displayName: "Aarav Sharma (sample)" });
+  const grant = await createGrant(request("/api/disclosure/grant", "POST", { credentialId: credential.id, verifierId: "viewer-revoke", expiresAt: new Date(Date.now() + 86400000).toISOString() }, process.env.VERITY_STUDENT_TOKEN));
+  assert.equal(grant.status, 200);
+  const { disclosureToken } = await grant.json();
+  const url = `http://localhost/api/credential/verify?credentialId=${credential.id}&discloseIdentity=true&verifierId=viewer-revoke&disclosureToken=${encodeURIComponent(disclosureToken)}`;
+  const before = await (await verifyCredential(new Request(url, { headers: auth(process.env.VERITY_VERIFIER_TOKEN) }))).json();
+  assert.equal(before.identity.displayName, "Aarav Sharma (sample)");
+  const revoked = await revokeGrant(request("/api/disclosure/revoke", "POST", { credentialId: credential.id }, process.env.VERITY_STUDENT_TOKEN));
+  assert.equal(revoked.status, 200);
+  const after = await (await verifyCredential(new Request(url, { headers: auth(process.env.VERITY_VERIFIER_TOKEN) }))).json();
+  assert.equal("identity" in after, false);
+  // Even with in-memory grants wiped (fresh instance), token alone hides.
+  apiState.grants.clear();
+  const fresh = await (await verifyCredential(new Request(url, { headers: auth(process.env.VERITY_VERIFIER_TOKEN) }))).json();
+  assert.equal("identity" in fresh, false);
+});
+
+test("reviewer-issued card is owned by the case student, never student-demo", async () => {
+  const caseToken = await makeReviewCaseToken({ verificationId: "case-owner-1", personaId: "sample-c", displayName: "Owner Student", subject: "acct-owner-1", reasons: [], evidenceReferences: [], synthetic: true });
+  const decided = await reviewDecision(request("/api/review/decide", "POST", { verificationId: "case-owner-1", decision: "issue_with_limitations", caseToken }, process.env.VERITY_REVIEWER_TOKEN));
+  assert.equal(decided.status, 200);
+  const body = await decided.json();
+  assert.equal(apiState.credentialOwners.get(body.credential.credentialId), "acct-owner-1");
+  const blind = await (await verifyCredential(new Request(`http://localhost/api/credential/verify?credentialId=${encodeURIComponent(body.credential.id)}`, { headers: auth(process.env.VERITY_VERIFIER_TOKEN) }))).json();
+  assert.equal(blind.credential.pseudonymousSubject, "acct-owner-1");
+});
+
+test("reviewer cannot issue when the case owner is unknown", async () => {
+  const caseToken = await makeReviewCaseToken({ verificationId: "case-owner-unknown", personaId: "sample-c", displayName: "No Owner", reasons: [], evidenceReferences: [], synthetic: true });
+  const decided = await reviewDecision(request("/api/review/decide", "POST", { verificationId: "case-owner-unknown", decision: "issue_with_limitations", caseToken }, process.env.VERITY_REVIEWER_TOKEN));
+  assert.equal(decided.status, 409);
+});
+
+test("trace is owner-only for students", async () => {
+  apiState.verifications.set("trace-own", { id: "trace-own", subject: "student-demo", persona: "sample-a", displayName: "T", outcome: "human_review", trace: [], reasons: [], evidenceReferences: [] });
+  const own = await trace(new Request("http://localhost/api/trace?verificationId=trace-own", { headers: auth(process.env.VERITY_STUDENT_TOKEN) }));
+  assert.equal(own.status, 200);
+  const demo = makeDemoSession("student");
+  const other = await trace(new Request("http://localhost/api/trace?verificationId=trace-own", { headers: auth(demo) }));
+  assert.equal(other.status, 404);
+});
+
+test("RAG citations are validated against the retrieved pack", () => {
+  const pack = "[E1] (code) repo/a.ts — A\nexcerpt\n---\n[E2] (commit) repo — B\nexcerpt";
+  assert.equal(validateCitations("Real [E1] and [E2], invented [E9] and [E0].", pack), "Real [E1] and [E2], invented and .");
+  assert.deepEqual(validateEvidenceReferences(["[E1]", "E7", "activity:x"], pack), ["[E1]", "activity:x"]);
+  assert.equal(validateCitations("No pack [E1].", undefined), "No pack .");
 });

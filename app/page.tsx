@@ -83,7 +83,7 @@ export default function Landing() {
               <div className="lp-axis"><span>Day 1</span><span>Practice, tasks, mistakes fixed</span><span>Day 90</span></div>
               <div className="lp-scores">
                 <div><small>Your work</small><strong>83%</strong><span>How well you did</span></div>
-                <div><small>Confidence</small><strong>88%</strong><span>How much we checked</span></div>
+                <div><small>Record completeness</small><strong>88%</strong><span>How complete — not trust</span></div>
                 <div><small>Trust check</small><strong>No concerns</strong><span>Nothing looks fake</span></div>
               </div>
               <div className="lp-params" aria-label="The 12 work parameters"><span>Steady work</span><span>Clear commits</span><span>Mistakes fixed</span><span>Work with others</span><span>Finished projects</span><span>Recent work</span><span>Range</span><span>Steady pieces</span><span>Fix speed</span><span>Outside work</span><span>Human timing</span><span>Growth</span></div>

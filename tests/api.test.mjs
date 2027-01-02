@@ -50,7 +50,7 @@ test("blind credential verify omits identity; valid grant enables identity discl
   const grant = await createGrant(request("/api/disclosure/grant", "POST", { credentialId: credential.id, verifierId: "viewer-1", expiresAt: new Date(Date.now() + 86400000).toISOString() }, process.env.VERITY_STUDENT_TOKEN));
   assert.equal(grant.status, 200);
   const disclosed = await verifyCredential(new Request(`http://localhost/api/credential/verify?credentialId=${credential.id}&discloseIdentity=true&verifierId=viewer-1`, { headers: auth(process.env.VERITY_VERIFIER_TOKEN) }));
-  assert.equal((await disclosed.json()).identity.displayName, "Aarav Sharma (sample)");
+  assert.equal((await disclosed.json()).identity.displayName, "Sample student (example)");
 });
 
 test("tampered credential fails API verification", async () => {

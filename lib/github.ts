@@ -1,5 +1,6 @@
 import "server-only";
 import type { ActivityRecord } from "./data.ts";
+import type { RagDocument } from "./rag.ts";
 
 /** Public GitHub activity -> daily evidence records.
  *  Only public events, only with the student's consent (enforced by the
@@ -166,7 +167,32 @@ async function fetchJson<T>(url: string, headers: Record<string, string>): Promi
   } catch { return undefined; }
 }
 
-export type GitHubFullEvidence = GitHubEvidence & { detail: GitHubDetail; seeds: VivaSeeds };
+export type GitHubFullEvidence = GitHubEvidence & { detail: GitHubDetail; seeds: VivaSeeds; documents: RagDocument[] };
+
+const CODE_FILE = /\.(ts|tsx|js|jsx|mjs|py|java|kt|c|h|cpp|cs|go|rs|rb|php|swift|sql|css|html)$/i;
+const SKIP_PATH = /(^|\/)(node_modules|dist|build|\.next|vendor|coverage)(\/|$)|package-lock|yarn\.lock|pnpm-lock|\.min\./i;
+
+/** Rank source files for RAG ingestion: real logic first (lib/src/app),
+ *  tests next, config last. Bounded so one repo cannot flood the index. */
+export function rankCodePaths(paths: readonly { path: string; size: number }[], limit = 8): string[] {
+  const score = (path: string) =>
+    (/^(lib|src|app|server|api)\//.test(path) ? 0 : /(^|\/)tests?\//.test(path) || /\.(test|spec)\./.test(path) ? 1 : path.includes("/") ? 2 : 3)
+    + (/(config|setup|index|main)\./.test(path) ? 0.5 : 0);
+  return paths
+    .filter((f) => CODE_FILE.test(f.path) && !SKIP_PATH.test(f.path) && f.size > 80 && f.size < 60_000)
+    .sort((a, b) => score(a.path) - score(b.path) || a.size - b.size)
+    .slice(0, limit)
+    .map((f) => f.path);
+}
+
+async function fetchRawText(url: string, headers: Record<string, string>): Promise<string | undefined> {
+  try {
+    const res = await fetchGitHub(url, { ...headers, accept: "application/vnd.github.raw+json" });
+    if (!res.ok) return undefined;
+    const text = await res.text();
+    return text.slice(0, 24_000);
+  } catch { return undefined; }
+}
 
 export async function fetchGitHubEvidence(username: string): Promise<GitHubFullEvidence> {
   const headers = gitHubHeaders();
@@ -186,7 +212,7 @@ export async function fetchGitHubEvidence(username: string): Promise<GitHubFullE
     if (!Array.isArray(batch) || batch.length === 0) break;
     events.push(...batch);
   }
-  type Repo = { name?: string; full_name?: string; language?: string | null; fork?: boolean; pushed_at?: string };
+  type Repo = { name?: string; full_name?: string; language?: string | null; fork?: boolean; pushed_at?: string; description?: string | null; default_branch?: string };
   const repoList: Repo[] = reposRes.ok ? await reposRes.json() as Repo[] : [];
   let skill = "Software development";
   const counts = new Map<string, number>();
@@ -207,6 +233,7 @@ export async function fetchGitHubEvidence(username: string): Promise<GitHubFullE
     name: r.name ?? "", language: r.language ?? null, fork: Boolean(r.fork),
     pushedAt: r.pushed_at ?? "", hasReadme: false, hasTests: false, checked: false,
   }));
+  const documents: RagDocument[] = [];
   await Promise.all(checkedRepos.map(async (repo) => {
     const [commitList, contents] = await Promise.all([
       fetchJson<{ commit?: { message?: string; author?: { date?: string } } }[]>(
@@ -217,6 +244,38 @@ export async function fetchGitHubEvidence(username: string): Promise<GitHubFullE
     for (const c of commitList ?? []) {
       if (c.commit?.message) commits.push({ message: c.commit.message, date: c.commit.author?.date ?? "" });
     }
+    // RAG ingestion (student/server-only): README, ranked source files
+    // and commit messages become evidence documents. Best-effort — a
+    // repo that cannot be read is NOT OBSERVED, never invented.
+    const repoName = repo.name ?? "project";
+    documents.push({ id: `repo:${repoName}`, kind: "repo", repo: repoName,
+      title: `${repoName} (${repo.language ?? "unknown language"})`,
+      text: `${repoName} is a ${repo.language ?? "software"} project. ${repo.description ?? ""} Last pushed ${repo.pushed_at ?? "unknown"}.` });
+    const branch = repo.default_branch ?? "main";
+    const [readme, tree] = await Promise.all([
+      fetchRawText(`https://api.github.com/repos/${repo.full_name}/readme`, headers),
+      fetchJson<{ tree?: { path?: string; type?: string; size?: number }[] }>(
+        `https://api.github.com/repos/${repo.full_name}/git/trees/${encodeURIComponent(branch)}?recursive=1`, headers),
+    ]);
+    if (readme && readme.trim().length > 40) {
+      documents.push({ id: `readme:${repoName}`, kind: "readme", repo: repoName, path: "README", title: `${repoName} README`, text: readme });
+    }
+    const codePaths = rankCodePaths((tree?.tree ?? [])
+      .filter((t) => t.type === "blob" && t.path)
+      .map((t) => ({ path: t.path as string, size: t.size ?? 0 })));
+    const codeTexts = await Promise.all(codePaths.map((path) =>
+      fetchRawText(`https://api.github.com/repos/${repo.full_name}/contents/${path.split("/").map(encodeURIComponent).join("/")}`, headers)));
+    codePaths.forEach((path, i) => {
+      const text = codeTexts[i];
+      if (text && text.trim().length > 40) {
+        documents.push({ id: `code:${repoName}:${path}`, kind: "code", repo: repoName, path, title: path, text });
+      }
+    });
+    const repoCommits = (commitList ?? []).map((c) => c.commit?.message).filter(Boolean) as string[];
+    if (repoCommits.length) {
+      documents.push({ id: `commits:${repoName}`, kind: "commit", repo: repoName,
+        title: `Recent commits in ${repoName}`, text: repoCommits.slice(0, 30).join("\n---\n") });
+    }
     const fact = repoFacts.find((f) => f.name === repo.name);
     if (fact && contents) {
       fact.checked = true;
@@ -225,7 +284,7 @@ export async function fetchGitHubEvidence(username: string): Promise<GitHubFullE
       fact.hasTests = names.some((n) => /^(tests?|__tests__|spec)$/.test(n) || /\.(test|spec)\.[a-z]+$/.test(n));
     }
   }));
-  const prSearch = await fetchJson<{ items?: { repository_url?: string; title?: string }[] }>(
+  const prSearch = await fetchJson<{ items?: { repository_url?: string; title?: string; body?: string | null; state?: string }[] }>(
     `https://api.github.com/search/issues?q=${encodeURIComponent(`author:${username} type:pr created:>=${since.slice(0, 10)}`)}&per_page=30`, headers);
   const externalPrs = prSearch?.items
     ? prSearch.items.filter((i) => !(i.repository_url ?? "").toLowerCase().includes(`/repos/${username.toLowerCase()}/`)).length
@@ -239,5 +298,12 @@ export async function fetchGitHubEvidence(username: string): Promise<GitHubFullE
     repos: checkedRepos.map((r) => ({ name: r.name ?? "", language: r.language ?? "unknown" })).filter((r) => r.name),
     pullRequests: (prSearch?.items ?? []).map((i) => (i.title ?? "").slice(0, 80)).filter(Boolean).slice(0, 5),
   };
-  return { ...base, detail, seeds };
+  for (const pr of (prSearch?.items ?? []).slice(0, 10)) {
+    if (!pr.title) continue;
+    const repoName = (pr.repository_url ?? "").split("/repos/")[1] ?? "project";
+    documents.push({ id: `pr:${repoName}:${pr.title.slice(0, 60)}`, kind: "pull_request",
+      repo: repoName, title: pr.title.slice(0, 140),
+      text: `Pull request: ${pr.title}. State: ${pr.state ?? "unknown"}. ${(pr.body ?? "").slice(0, 3000)}` });
+  }
+  return { ...base, detail, seeds, documents };
 }

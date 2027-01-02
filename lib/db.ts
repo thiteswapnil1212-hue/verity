@@ -121,6 +121,14 @@ CREATE TABLE IF NOT EXISTS reveal_requests (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(), decided_at TIMESTAMPTZ,
   UNIQUE (credential_id, recruiter_id)
 );
+CREATE TABLE IF NOT EXISTS rag_chunks (
+  verification_id TEXT NOT NULL, chunk_id TEXT NOT NULL,
+  kind TEXT NOT NULL, repo TEXT NOT NULL, path TEXT, title TEXT NOT NULL,
+  text TEXT NOT NULL, embedding JSONB NOT NULL, embedding_source TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (verification_id, chunk_id)
+);
+CREATE INDEX IF NOT EXISTS idx_rag_chunks_verification ON rag_chunks(verification_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON account_sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_reveal_student ON reveal_requests(student_id, status);
 `;
@@ -444,4 +452,33 @@ export async function decideRevealRequest(requestId: string, studentId: string, 
      RETURNING credential_id, recruiter_id`, [requestId, studentId, approve ? "approved" : "denied"]);
   const r = rows?.[0];
   return r ? { credentialId: r.credential_id, recruiterId: r.recruiter_id } : undefined;
+}
+
+// --- RAG evidence chunks (student/server-only) ---------------------------
+// Chunks carry repo names and file paths from the student's own public
+// work. They are read back only for that student's verification (agent
+// grounding and viva) and never exposed to recruiters.
+export type RagChunkRow = { id: string; docId: string; kind: string; repo: string; path?: string; title: string; text: string; embedding: number[] };
+export async function saveRagChunks(verificationId: string, chunks: readonly RagChunkRow[], embeddingSource: string): Promise<boolean> {
+  if (chunks.length === 0) return false;
+  let saved = true;
+  for (const chunk of chunks) {
+    const ok = await run(
+      `INSERT INTO rag_chunks (verification_id, chunk_id, kind, repo, path, title, text, embedding, embedding_source)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (verification_id, chunk_id) DO NOTHING`,
+      [verificationId, chunk.id, chunk.kind, chunk.repo, chunk.path ?? null, chunk.title, chunk.text, JSON.stringify(chunk.embedding), embeddingSource]);
+    saved = saved && ok;
+  }
+  return saved;
+}
+export async function loadRagChunks(verificationId: string): Promise<{ chunks: RagChunkRow[]; embeddingSource: string } | undefined> {
+  const rows = await query<{ chunk_id: string; kind: string; repo: string; path: string | null; title: string; text: string; embedding: number[]; embedding_source: string }>(
+    "SELECT chunk_id, kind, repo, path, title, text, embedding, embedding_source FROM rag_chunks WHERE verification_id=$1 ORDER BY chunk_id LIMIT 200", [verificationId]);
+  if (!rows || rows.length === 0) return undefined;
+  return {
+    embeddingSource: rows[0].embedding_source,
+    chunks: rows.map((r) => ({ id: r.chunk_id, docId: r.chunk_id.split("#")[0], kind: r.kind, repo: r.repo,
+      ...(r.path ? { path: r.path } : {}), title: r.title, text: r.text,
+      embedding: Array.isArray(r.embedding) ? r.embedding.map(Number) : [] })),
+  };
 }

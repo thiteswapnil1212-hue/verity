@@ -1430,11 +1430,11 @@ label{margin:12px 0 5px}
    Nothing loops for decoration except the live-agent pulse. Text never
    starts washed out; reduced motion turns everything off. */
 @view-transition{navigation:auto}
-::view-transition-old(root){animation:vt-out .18s ease both}
+::view-transition-old(root){animation:none}
 ::view-transition-new(root){animation:vt-in .28s cubic-bezier(.22,.8,.3,1) both}
 @keyframes vt-out{to{opacity:.55}}
-@keyframes vt-in{from{opacity:.55;transform:translateY(8px)}to{opacity:1;transform:none}}
-@keyframes stage-in{from{opacity:.65;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes vt-in{from{transform:translateY(4px)}to{transform:none}}
+@keyframes stage-in{from{transform:translateY(4px)}to{transform:none}}
 .wrap>.grid,.wrap>.panel{animation:stage-in .38s cubic-bezier(.22,.8,.3,1) both}
 .grid.stage-working .working-steps li{transition:border-color .3s ease,background .3s ease,opacity .3s ease,transform .3s ease}
 .grid.stage-working .working-steps li.done{animation:stage-in .35s ease both}
@@ -1549,3 +1549,56 @@ small,.muted{color:var(--muted)}
 .evidence-cols h4{margin:0 0 6px;font-size:15px}
 .evidence-cols .proves{margin:0}
 @media(max-width:640px){.evidence-cols{grid-template-columns:1fr}.card-kpis{grid-template-columns:1fr}}
+
+/* Re-audit fix (2027-01-02): readable type, one container, content first.
+   Letter-spacing back to normal so words never stick together; paragraph
+   smaller than its heading; lime never carries small text on cream. */
+body{letter-spacing:0}
+h1,h2,h3,h4,.lp-hero h1,.lp-big,.brand-name,.lp-brand,.captain strong,.verdict-line,.kpi strong,.card h3{letter-spacing:-.004em}
+.btn,.lp-cta,.account-btn,.nav-group button{letter-spacing:0}
+.lp-big{font-family:"Satoshi",sans-serif;font-size:20px;line-height:1.55;font-weight:500;letter-spacing:0;max-width:68ch}
+.lp-big.light{color:#e8ece5}
+.lp-lede{font-size:18px}
+.lp-story h2,.lp-section h2{font-size:clamp(30px,3.2vw,42px)}
+.agent-source,.work-state,.captain small,.lp-signed,.lp-hero-points,.lp-window-bar em{color:#3f6212!important}
+.verdict-line.good{color:#2f5d1e}.verdict-line.bad{color:#991b1b}
+.checkers li.warn .agent-source{color:#92400e!important}
+/* One container width everywhere */
+.wrap,.lp-hero,.lp-wrap{max-width:1240px}
+.grid.stage-info{grid-template-columns:minmax(0,860px)}
+.grid.stage-working,.grid.stage-result{grid-template-columns:minmax(0,100%)}
+.wrap>.panel.account-panel,.wrap>.panel.recruiter-panel,.wrap>.panel.verify-panel{max-width:880px;margin-left:auto;margin-right:auto;width:100%}
+/* Card: seal inside the card, button hierarchy (one primary, quiet rest,
+   revoke separated as a small danger outline, never second-heaviest) */
+.card{position:relative;overflow:hidden}
+.card .seal{top:22px;right:22px}
+.card h3,.card .can-do,.card .card-sub{padding-right:112px}
+.card-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px}
+.card-actions .spacer{flex:1}
+.btn.text-btn{background:transparent;border-color:transparent;box-shadow:none;color:var(--ink2);text-decoration:underline;text-underline-offset:3px;padding:10px 8px}
+.btn.text-btn:hover:not(:disabled){background:#f3f1e8;box-shadow:none;transform:none}
+.btn.danger-outline{background:transparent;border:1px solid #d8a7a7;color:#991b1b;box-shadow:none;min-height:40px;padding:8px 14px;font-size:14px}
+.btn.danger-outline:hover:not(:disabled){background:#fdf0f0;box-shadow:none;transform:none}
+@media(max-width:640px){.card h3,.card .can-do,.card .card-sub{padding-right:0}.card .seal{position:static;margin-bottom:12px}}
+/* Hero card: issuer mark, no fake macOS dots */
+.lp-window-bar i{display:none}
+.lp-window-bar .lp-issuer{display:inline-flex;align-items:center;gap:7px;margin-left:0;font-weight:700;color:var(--ink)}
+/* Footer with real links */
+.footer{display:flex;flex-wrap:wrap;gap:8px 22px;justify-content:center;align-items:center;padding:18px}
+.footer a{color:var(--ink2);font-weight:600;text-decoration:none}
+.footer a:hover{text-decoration:underline}
+.lp-footer-base a{color:inherit;font-weight:600}
+/* RAG evidence on the checking screen: what was read, by kind */
+.rag-evidence{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.rag-evidence span{border:1px solid var(--line2);background:#fbfaf6;border-radius:999px;padding:6px 12px;font-size:13.5px;font-weight:600;color:var(--ink2)}
+.rag-evidence span.not-seen{color:var(--muted);border-style:dashed}
+.verdict-icon{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:50%;vertical-align:-9px;margin-right:10px}
+.verdict-icon.good{background:#eef6dc;color:#2f5d1e}.verdict-icon.bad{background:#fdf0f0;color:#991b1b}
+.verified-badge{display:inline-flex;align-items:center;gap:5px;background:#eef6dc;color:#2f5d1e;border:1px solid #d6e3b8;border-radius:999px;padding:3px 10px;font-size:12.5px;font-weight:700;vertical-align:middle;margin-left:8px}
+.gh-mark{display:inline-block;vertical-align:-3px;margin-right:6px}
+.not-found{max-width:720px;margin:12vh auto;padding:0 20px;text-align:left}
+.not-found h1{font-size:clamp(36px,5vw,56px);margin:14px 0 10px}
+.legal{max-width:820px;margin:0 auto;padding:48px 20px 64px}
+.legal h1{font-size:clamp(32px,4vw,46px);margin:0 0 14px}
+.legal h2{font-size:22px;margin:28px 0 8px}
+.legal p,.legal li{color:var(--ink2);line-height:1.65}

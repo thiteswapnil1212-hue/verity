@@ -27,6 +27,7 @@ export async function POST(request: Request): Promise<Response> {
     : apiState.identities.get(credential.pseudonymousSubject)?.displayName;
   if (!displayName) return errorResponse(409, "identity_unavailable", "No identity claim is stored for this credential.");
   const grant = IdentityDisclosureGrantSchema.parse({ pseudonymousSubject: credential.pseudonymousSubject, verifierId: parsed.value.verifierId, expiresAt: parsed.value.expiresAt, revokedAt: null });
+  apiState.revokedDisclosures.delete(grant.pseudonymousSubject);
   apiState.grants.set(`${grant.pseudonymousSubject}:${grant.verifierId}`, grant);
   apiState.identities.set(credential.pseudonymousSubject, { pseudonymousSubject: credential.pseudonymousSubject, displayName });
   await recordGrant(grant.pseudonymousSubject, grant.verifierId, displayName, grant.expiresAt);

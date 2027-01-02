@@ -5,10 +5,11 @@ import { createChallengeAttemptStore, type ChallengeAttemptStore } from "./chall
 import type { Credential, IdentityClaim, IdentityDisclosureGrant, TraceEvent } from "./contracts.ts";
 
 export type VerificationRow = { id: string; subject: string; persona: string; displayName: string; outcome: string; trace: TraceEvent[]; credentialId?: string; reasons: string[]; evidenceReferences: string[] };
-export type ApiState = { challenges: ChallengeAttemptStore; verifications: Map<string, VerificationRow>; credentials: Map<string, Credential>; identities: Map<string, IdentityClaim>; grants: Map<string, IdentityDisclosureGrant>; credentialOwners: Map<string, string>; challengeRetryCounts: Map<string, number>; tokenVerification: Map<string, string>; consumedChallengeTokens: Set<string>; revokedCredentials: Set<string>; decidedCases: Set<string>; seeded: boolean };
+export type ApiState = { challenges: ChallengeAttemptStore; verifications: Map<string, VerificationRow>; credentials: Map<string, Credential>; identities: Map<string, IdentityClaim>; grants: Map<string, IdentityDisclosureGrant>; credentialOwners: Map<string, string>; challengeRetryCounts: Map<string, number>; tokenVerification: Map<string, string>; consumedChallengeTokens: Set<string>; revokedCredentials: Set<string>; decidedCases: Set<string>; revokedDisclosures: Set<string>; seeded: boolean };
 const globalState = globalThis as typeof globalThis & { __verityApiState?: ApiState };
-export const apiState: ApiState = globalState.__verityApiState ??= { challenges: createChallengeAttemptStore(), verifications: new Map(), credentials: new Map(), identities: new Map(), grants: new Map(), credentialOwners: new Map(), challengeRetryCounts: new Map(), tokenVerification: new Map(), consumedChallengeTokens: new Set(), revokedCredentials: new Set(), decidedCases: new Set(), seeded: false };
+export const apiState: ApiState = globalState.__verityApiState ??= { challenges: createChallengeAttemptStore(), verifications: new Map(), credentials: new Map(), identities: new Map(), grants: new Map(), credentialOwners: new Map(), challengeRetryCounts: new Map(), tokenVerification: new Map(), consumedChallengeTokens: new Set(), revokedCredentials: new Set(), decidedCases: new Set(), revokedDisclosures: new Set(), seeded: false };
 
+apiState.revokedDisclosures ??= new Set();
 const runtime = globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } };
 
 // Demo sessions: the server issues short-lived signed session tokens for the
@@ -82,7 +83,7 @@ export async function seedDemoCredential(): Promise<Credential | undefined> {
   return credential;
 }
 
-export type ReviewCase = { verificationId: string; personaId: string; displayName: string; reasons: string[]; evidenceReferences: string[]; synthetic: boolean; seeded?: boolean };
+export type ReviewCase = { verificationId: string; personaId: string; displayName: string; subject?: string; reasons: string[]; evidenceReferences: string[]; synthetic: boolean; seeded?: boolean };
 
 export async function makeReviewCaseToken(reviewCase: ReviewCase): Promise<string> {
   const { signStatelessToken } = await import("./credential.ts");
@@ -97,6 +98,7 @@ export async function readReviewCaseToken(token: string): Promise<ReviewCase | u
     verificationId: payload.verificationId,
     personaId: typeof payload.personaId === "string" ? payload.personaId : "unknown",
     displayName: typeof payload.displayName === "string" ? payload.displayName : "Synthetic persona",
+    ...(typeof payload.subject === "string" && payload.subject ? { subject: payload.subject } : {}),
     reasons: Array.isArray(payload.reasons) ? payload.reasons.filter((x): x is string => typeof x === "string") : [],
     evidenceReferences: Array.isArray(payload.evidenceReferences) ? payload.evidenceReferences.filter((x): x is string => typeof x === "string") : [],
     synthetic: payload.synthetic === true,
@@ -116,6 +118,7 @@ export async function seededReviewCases(): Promise<Array<ReviewCase & { caseToke
       verificationId: `seeded-review-${persona.id}`,
       personaId: persona.id,
       displayName: persona.displayName,
+      subject: `seeded-${persona.id}`,
       reasons: [...integrity.reasonCodes],
       evidenceReferences: records.map((record) => `activity:${record.id}`),
       synthetic: true,

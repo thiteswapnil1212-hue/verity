@@ -1,7 +1,7 @@
 import { CredentialQuerySchema, apiState, auth, errorResponse, json, rateLimit, tooMany } from "../../../../lib/api.ts";
 import { seedDemoCredential } from "../../../../lib/api.ts";
 import { credentialSummary, decodeCredentialToken, peekCredentialToken, verifyCredential, discloseIdentity, verifyStatelessToken } from "../../../../lib/credential.ts";
-import { credentialRevoked, findCredential, findGrantDisplayName, grantRevoked, recordAudit } from "../../../../lib/db.ts";
+import { credentialRevoked, findCredential, findGrantDisplayName, grantRevoked, isDatabaseConfigured, recordAudit } from "../../../../lib/db.ts";
 import { accountFromRequest } from "../../../../lib/auth.ts";
 export async function GET(request: Request): Promise<Response> {
   const verifyStarted = performance.now();
@@ -28,29 +28,38 @@ export async function GET(request: Request): Promise<Response> {
     fieldsDisclosed: [...credentialFields],
     verificationTimeMs: Math.round(performance.now() - verifyStarted),
   };
-  if (query.data.discloseIdentity === "true" && query.data.verifierId) {
-    // Signed disclosure grant token (stateless) takes precedence.
+  if (query.data.discloseIdentity === "true" && query.data.verifierId && checked.valid) {
+    // Fail closed: a signed disclosure token alone never reveals the
+    // name. It is honoured only with a live grant in the shared DB, or
+    // (no DB configured at all) a live in-memory grant on this instance,
+    // and never after a revoke tombstone. DB configured but unreachable
+    // means the name stays hidden.
+    const subject = credential.pseudonymousSubject;
+    const verifierId = query.data.verifierId;
     const grantPayload = query.data.disclosureToken
       ? await verifyStatelessToken(query.data.disclosureToken, "disclosure_grant")
       : undefined;
-    if (grantPayload && checked.valid && !(await grantRevoked(credential.pseudonymousSubject, query.data.verifierId))
-      && grantPayload.pseudonymousSubject === credential.pseudonymousSubject
-      && grantPayload.verifierId === query.data.verifierId
-      && typeof grantPayload.displayName === "string") {
-      response.identity = { pseudonymousSubject: credential.pseudonymousSubject, displayName: grantPayload.displayName };
-      (response.fieldsDisclosed as string[]).push("identity.displayName");
-    } else if (checked.valid && await findGrantDisplayName(credential.pseudonymousSubject, query.data.verifierId).then((name) => {
-      // Live disclosure grant persisted in PostgreSQL.
-      if (name) response.identity = { pseudonymousSubject: credential.pseudonymousSubject, displayName: name };
-      return Boolean(name);
-    })) {
-      (response.fieldsDisclosed as string[]).push("identity.displayName");
-    } else {
-      const identity = await discloseIdentity(apiState.identities.get(credential.pseudonymousSubject), credential, query.data.verifierId, (subject, viewer) => apiState.grants.get(`${subject}:${viewer}`), new Date());
-      if (identity) {
-        response.identity = identity;
-        (response.fieldsDisclosed as string[]).push("identity.displayName");
+    const revoked = await grantRevoked(subject, verifierId);
+    const dbName = revoked === false ? await findGrantDisplayName(subject, verifierId) : undefined;
+    const memoryGrant = apiState.grants.get(`${subject}:${verifierId}`);
+    const memoryLive = Boolean(memoryGrant && !memoryGrant.revokedAt && Date.parse(memoryGrant.expiresAt) > Date.now());
+    const tokenMatches = Boolean(grantPayload
+      && grantPayload.pseudonymousSubject === subject
+      && grantPayload.verifierId === verifierId
+      && typeof grantPayload.displayName === "string");
+    let displayName: string | undefined;
+    if (!apiState.revokedDisclosures.has(subject) && revoked !== true) {
+      if (dbName) displayName = dbName;
+      else if (tokenMatches && memoryLive && (revoked === false || !isDatabaseConfigured())) {
+        displayName = grantPayload!.displayName as string;
+      } else if (memoryLive && (revoked !== undefined || !isDatabaseConfigured())) {
+        const identity = await discloseIdentity(apiState.identities.get(subject), credential, verifierId, (s2, viewer) => apiState.grants.get(`${s2}:${viewer}`), new Date());
+        displayName = identity?.displayName;
       }
+    }
+    if (displayName) {
+      response.identity = { pseudonymousSubject: subject, displayName };
+      (response.fieldsDisclosed as string[]).push("identity.displayName");
     }
   }
   await recordAudit(verifier, "credential_verified", credential.id, { valid: checked.valid, disclosed: Boolean(response.identity) });

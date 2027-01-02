@@ -324,7 +324,7 @@ export default function Home() {
       {!authLoading && <>{errorBox("global")}
       {notice && <div className="notice ok" role="status"><span>{notice}</span><button type="button" className="notice-close" aria-label="Dismiss message" onClick={() => setNotice("")}>×</button></div>}
 
-      {tab === "student" && <div className="grid">
+      {tab === "student" && <div className={`grid stage-${busy ? "working" : run ? "result" : "info"}`}>
         <section className="panel" aria-labelledby="start-h"><h2 id="start-h">Connect your work</h2>
           <p className="sub">Connect your real public GitHub work. Recruiters see the work, never your username.</p>
           <label htmlFor="github-username">GitHub username <span className="hint">(coding work — recruiters never see it)</span></label>
@@ -342,14 +342,19 @@ export default function Home() {
           <label className="consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> I agree to share this work history for verification. My name and GitHub username stay hidden until I choose to reveal my name.</label>
           <button className="btn big" disabled={!!busy || !tokens.student || !consent || (!githubUsername.trim() && !persona)} onClick={() => act("start", start)}>{busy === "start" ? <><span className="spinner" />Checking your work…</> : githubUsername.trim() ? "Check my GitHub work" : persona ? "Check evaluation case" : "Enter your GitHub username"}</button>
           <p className="hint">Takes about a minute. Nothing is shared without your permission.</p>
+          <div className="flow-next"><h3>What happens next</h3><ol>
+            <li><span>1</span><div><b>Agents check your work</b><p>90 days of public GitHub work, counted on 12 parameters.</p></div></li>
+            <li><span>2</span><div><b>Answer 5 questions</b><p>Short questions about your own project. Each follows your answer.</p></div></li>
+            <li><span>3</span><div><b>Share your proof card</b><p>Recruiters see the work first. Your name stays hidden until you reveal it.</p></div></li>
+          </ol><p className="hint">Never auto-rejected. If anything looks unclear, a person reviews it.</p></div>
         </section>
         <div>
           {(busy === "start" || busy === "challenge" || busy === "viva") && <section className="panel working" aria-live="polite" aria-label="Agents working">
             <h2>{busy === "start" ? "Agents are checking your work…" : busy === "viva" ? "Agent 3 is reading your answer…" : "Agent 3 is judging your answer…"}</h2>
             <ol className="working-steps">
               {(busy === "start"
-                ? [["Agent 1 · Evidence", "Reading 90 days of work"], ["Agent 2 · Integrity", "Looking for copy or machine patterns"], ["Captain", "Choosing: card, question, or human review"]]
-                : [["Agent 3 · Assessment", "Comparing your answer with your work"], ["Captain", "Choosing: card, another question, or human review"]]
+                ? [["Agent 1 · Evidence", "Reading 90 days of your public GitHub work — active days, commits, pull requests and fixes, counted on 12 parameters."], ["Agent 2 · Integrity", "Looking for copied or automated patterns — same timing every day, padded work, repeated tasks."], ["Captain", "Reading both agents, then choosing the route — proof card, 5 questions, or fair human review. Never auto-reject."]]
+                : [["Agent 3 · Assessment", "Comparing your answer with your actual project — does the explanation match the work?"], ["Captain", "Choosing the next step from Agent 3 — card, another question, or human review."]]
               ).map(([name, what], i, all) => { const state = i < Math.min(workStep, all.length - 1) ? "done" : i === Math.min(workStep, all.length - 1) ? "active" : "queued"; return <li key={name} className={state} aria-current={state === "active" ? "step" : undefined}><span className="working-dot" aria-hidden="true">{state === "done" ? "✓" : ""}</span><div><b>{name} <small className="work-state">{state === "done" ? "done" : state === "active" ? "working now" : "next"}</small></b><p>{what}{state === "active" && <span className="typing" aria-hidden="true"><i /><i /><i /></span>}</p></div></li>; })}
             </ol>
             <p className="hint" role="status">Step {Math.min(workStep + 1, busy === "start" ? 3 : 2)} of {busy === "start" ? 3 : 2} — this runs live, each agent answers in turn, then their decisions appear below. It can take up to a minute.</p>

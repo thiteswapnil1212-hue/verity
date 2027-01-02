@@ -1333,3 +1333,49 @@ input::placeholder,textarea::placeholder{color:#8a929b}
 .wrap{padding-top:26px}
 .hero{padding-bottom:18px}
 @media(max-width:560px){.lp-hero h1{font-size:40px}.hero h1{font-size:32px}body{font-size:15px}}
+
+/* Verification reconstruct: left form compact + sticky, never stretches
+   into an empty box beside the tall results column. Flow guide fills it. */
+.grid{align-items:start}
+.grid>section{position:sticky;top:84px}
+.grid>section .panel{flex:none}
+.flow-next{margin-top:22px;border-top:1px solid var(--line);padding-top:18px}
+.flow-next h3{margin:0 0 12px;font-size:16px}
+.flow-next ol{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.flow-next li{display:flex;gap:12px;align-items:flex-start}
+.flow-next li>span{width:28px;height:28px;flex:none;border-radius:50%;background:var(--soft);color:var(--green);display:grid;place-items:center;font-weight:700;font-size:13px}
+.flow-next b{display:block;font-size:14.5px}
+.flow-next p{margin:2px 0 0;color:var(--muted);font-size:13.5px;line-height:1.5}
+.flow-next>.hint{margin-top:14px}
+@media(max-width:1020px){.grid>section{position:static}}
+
+/* Staged verification flow (Swapnil): info full screen -> agents front
+   on Check -> whole-screen result. One job per stage, no empty column. */
+.grid.stage-info{grid-template-columns:minmax(0,820px);justify-content:center}
+.grid.stage-info>div{display:none}
+.grid.stage-info>section{position:static}
+.grid.stage-info .flow-next ol{grid-template-columns:repeat(3,1fr)}
+.grid.stage-working,.grid.stage-result{grid-template-columns:minmax(0,980px);justify-content:center}
+.grid.stage-working>section,.grid.stage-result>section{display:none}
+.grid.stage-result>div{display:flex;flex-direction:column;gap:22px}
+.grid.stage-result .viva-panel{order:-1}
+.grid.stage-working .panel.working{padding:44px;text-align:left}
+.grid.stage-working .working-steps li{padding:18px 0}
+@media(max-width:700px){.grid.stage-info .flow-next ol{grid-template-columns:1fr}.grid.stage-working .panel.working{padding:24px}}
+
+/* Whole-screen agents live: active agent pulses with detail, done ticks,
+   queued waits readable. Reduced motion respected. */
+.grid.stage-working .panel.working{min-height:60vh;display:flex;flex-direction:column;justify-content:center}
+.grid.stage-working .working-steps{gap:16px;margin:22px 0}
+.grid.stage-working .working-steps li{border:1px solid var(--line);border-radius:16px;padding:24px;background:#fff;align-items:center}
+.grid.stage-working .working-steps b{font-size:19px}
+.grid.stage-working .working-steps p{font-size:15px;line-height:1.6;max-width:720px}
+.grid.stage-working .working-steps li.active{border-color:#84cc16;background:#f7faec;box-shadow:0 12px 34px rgba(77,124,15,.14);animation:agent-live 1.8s ease-in-out infinite}
+.grid.stage-working .working-steps li.done{border-color:#d6e3b8;background:#fffef9}
+.grid.stage-working .working-steps li.queued{opacity:.72}
+.grid.stage-working .working-dot{width:34px;height:34px;flex:none;border-radius:50%;display:grid;place-items:center;background:#ece7da}
+.grid.stage-working li.active .working-dot{background:#a3e635;animation:agent-dot 1.2s ease-in-out infinite}
+.grid.stage-working li.done .working-dot{background:#365314;color:#fff;width:34px;height:34px;font-size:15px}
+@keyframes agent-live{0%,100%{transform:scale(1)}50%{transform:scale(1.012)}}
+@keyframes agent-dot{0%,100%{box-shadow:0 0 0 0 rgba(163,230,53,.55)}50%{box-shadow:0 0 0 12px rgba(163,230,53,0)}}
+@media(prefers-reduced-motion:reduce){.grid.stage-working .working-steps li.active,.grid.stage-working li.active .working-dot{animation:none}}

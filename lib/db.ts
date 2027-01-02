@@ -126,9 +126,13 @@ CREATE TABLE IF NOT EXISTS rag_chunks (
   kind TEXT NOT NULL, repo TEXT NOT NULL, path TEXT, title TEXT NOT NULL,
   text TEXT NOT NULL, embedding JSONB NOT NULL, embedding_source TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '30 days'),
   PRIMARY KEY (verification_id, chunk_id)
 );
 CREATE INDEX IF NOT EXISTS idx_rag_chunks_verification ON rag_chunks(verification_id);
+ALTER TABLE rag_chunks ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '30 days');
+CREATE INDEX IF NOT EXISTS idx_rag_chunks_expiry ON rag_chunks(expires_at);
+ALTER TABLE review_cases ADD COLUMN IF NOT EXISTS subject TEXT;
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON account_sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_reveal_student ON reveal_requests(student_id, status);
 `;
@@ -251,34 +255,40 @@ export async function findGrantDisplayName(subject: string, verifierId: string):
 }
 
 export type ReviewCaseRecord = {
-  verificationId: string; personaId: string; displayName: string;
+  verificationId: string; personaId: string; displayName: string; subject?: string;
   reasons: string[]; evidenceReferences: string[]; seeded?: boolean;
 };
 
 export async function recordReviewCase(reviewCase: ReviewCaseRecord): Promise<boolean> {
   return run(
-    `INSERT INTO review_cases (verification_id, persona_id, display_name, reasons, evidence_references, seeded)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     ON CONFLICT (verification_id) DO UPDATE SET reasons = EXCLUDED.reasons, updated_at = now()`,
+    `INSERT INTO review_cases (verification_id, persona_id, display_name, reasons, evidence_references, seeded, subject)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (verification_id) DO UPDATE SET reasons = EXCLUDED.reasons,
+       subject = COALESCE(EXCLUDED.subject, review_cases.subject), updated_at = now()`,
     [reviewCase.verificationId, reviewCase.personaId, reviewCase.displayName,
      JSON.stringify(reviewCase.reasons), JSON.stringify(reviewCase.evidenceReferences),
-     reviewCase.seeded ?? false],
+     reviewCase.seeded ?? false, reviewCase.subject ?? null],
   );
 }
 
 export async function listOpenReviewCases(): Promise<ReviewCaseRecord[] | undefined> {
   const rows = await query<{
     verification_id: string; persona_id: string | null; display_name: string | null;
-    reasons: string[]; evidence_references: string[]; seeded: boolean;
+    reasons: string[]; evidence_references: string[]; seeded: boolean; subject: string | null;
   }>(
-    `SELECT verification_id, persona_id, display_name, reasons, evidence_references, seeded
-     FROM review_cases WHERE status = 'open' ORDER BY created_at DESC LIMIT 50`,
+    `SELECT rc.verification_id, rc.persona_id, rc.display_name, rc.reasons,
+       rc.evidence_references, rc.seeded,
+       COALESCE(rc.subject, v.subject) AS subject
+     FROM review_cases rc
+     LEFT JOIN verifications v ON v.id = rc.verification_id
+     WHERE rc.status = 'open' ORDER BY rc.created_at DESC LIMIT 50`,
     [],
   );
   return rows?.map((row) => ({
     verificationId: row.verification_id,
     personaId: row.persona_id ?? "unknown",
     displayName: row.display_name ?? "Synthetic persona",
+    ...(row.subject ? { subject: row.subject } : {}),
     reasons: Array.isArray(row.reasons) ? row.reasons : [],
     evidenceReferences: Array.isArray(row.evidence_references) ? row.evidence_references : [],
     ...(row.seeded ? { seeded: true } : {}),
@@ -328,10 +338,13 @@ export async function revokeCredentialDb(id: string): Promise<boolean> {
   return run("UPDATE credentials SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL", [id]);
 }
 
-export async function grantRevoked(subject: string, verifierId: string): Promise<boolean> {
+/** True = revoked, false = DB reachable and not revoked,
+ *  undefined = DB unavailable (callers must fail closed for identity). */
+export async function grantRevoked(subject: string, verifierId: string): Promise<boolean | undefined> {
   const rows = await query<{ revoked_at: string | null }>(
     "SELECT revoked_at FROM disclosure_grants WHERE pseudonymous_subject = $1 AND verifier_id = $2", [subject, verifierId]);
-  return Boolean(rows?.[0]?.revoked_at);
+  if (!rows) return undefined;
+  return Boolean(rows[0]?.revoked_at);
 }
 
 export async function revokeGrantsDb(subject: string): Promise<boolean> {
@@ -459,21 +472,52 @@ export async function decideRevealRequest(requestId: string, studentId: string, 
 // work. They are read back only for that student's verification (agent
 // grounding and viva) and never exposed to recruiters.
 export type RagChunkRow = { id: string; docId: string; kind: string; repo: string; path?: string; title: string; text: string; embedding: number[] };
+/** Retention: chunks expire 30 days after ingest (expires_at), expired
+ *  rows are deleted opportunistically on write, and loads never return
+ *  expired chunks. One multi-row INSERT in a transaction: either the
+ *  whole index lands or none of it does. */
+export const RAG_RETENTION_DAYS = 30;
 export async function saveRagChunks(verificationId: string, chunks: readonly RagChunkRow[], embeddingSource: string): Promise<boolean> {
   if (chunks.length === 0) return false;
-  let saved = true;
-  for (const chunk of chunks) {
-    const ok = await run(
-      `INSERT INTO rag_chunks (verification_id, chunk_id, kind, repo, path, title, text, embedding, embedding_source)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (verification_id, chunk_id) DO NOTHING`,
-      [verificationId, chunk.id, chunk.kind, chunk.repo, chunk.path ?? null, chunk.title, chunk.text, JSON.stringify(chunk.embedding), embeddingSource]);
-    saved = saved && ok;
+  const db = pool();
+  if (!db || !(await ensureSchema())) return false;
+  const client = await db.connect().catch(() => undefined);
+  if (!client) return false;
+  try {
+    await client.query("BEGIN");
+    await client.query("DELETE FROM rag_chunks WHERE expires_at <= now()");
+    const values: string[] = [];
+    const params: unknown[] = [];
+    chunks.forEach((chunk, i) => {
+      const base = i * 9;
+      values.push(`($${base + 1},$${base + 2},$${base + 3},$${base + 4},$${base + 5},$${base + 6},$${base + 7},$${base + 8},$${base + 9}, now() + interval '${RAG_RETENTION_DAYS} days')`);
+      params.push(verificationId, chunk.id, chunk.kind, chunk.repo, chunk.path ?? null, chunk.title, chunk.text, JSON.stringify(chunk.embedding), embeddingSource);
+    });
+    await client.query(
+      `INSERT INTO rag_chunks (verification_id, chunk_id, kind, repo, path, title, text, embedding, embedding_source, expires_at)
+       VALUES ${values.join(",")}
+       ON CONFLICT (verification_id, chunk_id) DO UPDATE SET
+         kind = EXCLUDED.kind, repo = EXCLUDED.repo, path = EXCLUDED.path,
+         title = EXCLUDED.title, text = EXCLUDED.text,
+         embedding = EXCLUDED.embedding, embedding_source = EXCLUDED.embedding_source,
+         expires_at = EXCLUDED.expires_at`,
+      params);
+    await client.query("COMMIT");
+    return true;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    console.error("rag chunk save failed", error);
+    return false;
+  } finally {
+    client.release();
   }
-  return saved;
+}
+export async function deleteRagChunks(verificationId: string): Promise<boolean> {
+  return run("DELETE FROM rag_chunks WHERE verification_id = $1", [verificationId]);
 }
 export async function loadRagChunks(verificationId: string): Promise<{ chunks: RagChunkRow[]; embeddingSource: string } | undefined> {
   const rows = await query<{ chunk_id: string; kind: string; repo: string; path: string | null; title: string; text: string; embedding: number[]; embedding_source: string }>(
-    "SELECT chunk_id, kind, repo, path, title, text, embedding, embedding_source FROM rag_chunks WHERE verification_id=$1 ORDER BY chunk_id LIMIT 200", [verificationId]);
+    "SELECT chunk_id, kind, repo, path, title, text, embedding, embedding_source FROM rag_chunks WHERE verification_id=$1 AND expires_at > now() ORDER BY chunk_id LIMIT 200", [verificationId]);
   if (!rows || rows.length === 0) return undefined;
   return {
     embeddingSource: rows[0].embedding_source,

@@ -132,13 +132,15 @@ export function sampleStudentProfiles(): FindProfile[] {
   return out;
 }
 
-/** Elastic-like search without an external service: an in-process
+/** Relevance search without an external service: an in-process
  *  inverted index over skill, level and parameter labels, with synonym
  *  expansion (ts -> typescript, ml -> machine learning), prefix matching
  *  and small-typo tolerance, scored by inverse document frequency and
- *  field boosts. Honest scope: this is relevance search over the
- *  profiles in memory, not a hosted Elasticsearch cluster. */
-const SYNONYMS: Record<string, string[]> = {
+ *  field boosts. This stays the fallback when Elasticsearch (Phase 4,
+ *  `lib/elasticsearch-search.ts`) is not configured or does not answer,
+ *  and both paths share the synonym map below so a query means the
+ *  same thing either way. */
+export const SEARCH_SYNONYMS: Record<string, string[]> = {
   ts: ["typescript"], js: ["javascript"], py: ["python"],
   reactjs: ["react"], nodejs: ["node"], node: ["node"],
   ml: ["machine", "learning"], cpp: ["c++"], golang: ["go"],
@@ -148,7 +150,7 @@ const SYNONYMS: Record<string, string[]> = {
   backend: ["node", "java", "go", "python"],
   data: ["data", "analysis"],
 };
-function tokenize(text: string): string[] {
+export function searchTokens(text: string): string[] {
   return text.toLowerCase().replace(/\.js\b/g, "").split(/[^a-z0-9+]+/).filter(Boolean);
 }
 function editDistance(a: string, b: string): number {
@@ -169,12 +171,12 @@ function matchQuality(query: string, token: string): number {
 
 export function searchProfiles<T extends FindProfile>(profiles: readonly T[], query: string, level: string): T[] {
   const pool = profiles.filter((p) => !isEvidenceLevel(level) || p.level === level);
-  const queryTokens = tokenize(query);
+  const queryTokens = searchTokens(query);
   if (!queryTokens.length) return [...pool].sort((a, b) => (b.workScore ?? 0) - (a.workScore ?? 0));
   // Inverted index: token -> document frequency, plus per-doc weighted tokens.
   const docs = pool.map((p) => {
     const weighted = new Map<string, number>();
-    const add = (text: string, boost: number) => tokenize(text).forEach((t) => weighted.set(t, Math.max(weighted.get(t) ?? 0, boost)));
+    const add = (text: string, boost: number) => searchTokens(text).forEach((t) => weighted.set(t, Math.max(weighted.get(t) ?? 0, boost)));
     add(p.skill, 3); add(p.level, 1);
     p.strongest.forEach((x) => add(x.label, 1));
     p.probe.forEach((x) => add(x.label, 0.5));
@@ -186,7 +188,7 @@ export function searchProfiles<T extends FindProfile>(profiles: readonly T[], qu
   for (const { p, weighted } of docs) {
     let score = 0; let matched = 0;
     for (const qt of queryTokens) {
-      const alternatives = SYNONYMS[qt] ?? [qt];
+      const alternatives = SEARCH_SYNONYMS[qt] ?? [qt];
       let best = 0;
       for (const alt of alternatives) {
         for (const [token, boost] of weighted) {

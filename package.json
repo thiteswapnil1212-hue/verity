@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --conditions=react-server --experimental-strip-types --test tests/core.test.mjs tests/api.test.mjs tests/db.test.mjs tests/github.test.mjs tests/mcp.test.mjs tests/vector.test.mjs",
+    "test": "node --conditions=react-server --experimental-strip-types --test tests/core.test.mjs tests/api.test.mjs tests/db.test.mjs tests/github.test.mjs tests/mcp.test.mjs tests/vector.test.mjs tests/redis.test.mjs",
     "build": "next build",
     "start": "next start",
     "mcp": "node --conditions=react-server --experimental-strip-types mcp/server.ts"

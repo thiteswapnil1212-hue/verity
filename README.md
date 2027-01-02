@@ -25,6 +25,21 @@ reveal them.
 
 Uncertain cases go to a person. Nobody is auto-rejected.
 
+## Demo video
+
+[![Watch the Verity demo video](docs/assets/demo-thumbnail.svg)](https://drive.google.com/file/d/1KlbTAWSl8Q2MpI5PTjtZ9EhFTuqPozkf/view?usp=drivesdk)
+
+**[Watch the 3 minute 49 second demo](https://drive.google.com/file/d/1KlbTAWSl8Q2MpI5PTjtZ9EhFTuqPozkf/view?usp=drivesdk)**
+— the recruiter's problem, the three agents deciding, the proof card
+with the name hidden, an edited card failing its seal check, and the
+measured results, including the weakest pattern.
+
+## Screenshots
+
+| Landing — the problem and the example card | App — connect work, sample cases, daily allowance |
+| --- | --- |
+| ![Verity landing page](docs/assets/screenshot-landing.svg) | ![Verity verification app](docs/assets/screenshot-app.svg) |
+
 ## The problem
 
 Two resumes can look identical. One student did months of real work; the
@@ -178,17 +193,38 @@ shared-device, strong-but-inconsistent, weak-but-consistent, scripted,
 padded, edited, sync-mismatch, copied work), generated independently of
 the detector. Measured on the live rules:
 
-| Metric | Result |
-| --- | --- |
-| Precision | 94.7% |
-| Recall | 71.3% |
-| False positives | 4.0% |
-| Manipulated cases missed | 28.7% |
-| Routed to human review | 37.7% |
+| Metric | Result | What it means |
+| --- | --- | --- |
+| Cases tested | 300 | 10 patterns × 30 cases each, held out from the detector |
+| Precision | 94.7% | When Verity flags a record, it is right 94.7% of the time |
+| Recall | 71.3% | Of all manipulated records, 71.3% are caught |
+| False positives | 4.0% | Genuine students wrongly flagged — they go to a person, never auto-rejected |
+| Manipulated cases missed | 28.7% | The honest gap; copied work is most of it |
+| Routed to human review | 37.7% | Uncertain cases a person decides instead of the machine |
+
+Confusion counts behind those numbers: 107 manipulated cases caught,
+6 genuine cases wrongly flagged, 144 genuine cases cleared, 43
+manipulated cases missed.
+
+Flagged out of 30, by case type:
+
+| Case type | Flagged | Truth |
+| --- | --- | --- |
+| Genuine | 0 of 30 | Genuine |
+| Irregular genuine | 0 of 30 | Genuine |
+| Shared device | 6 of 30 | Genuine |
+| Strong, low consistency | 0 of 30 | Genuine |
+| Weak, high consistency | 0 of 30 | Genuine |
+| Scripted | 24 of 30 | Manipulated |
+| Padded | 22 of 30 | Manipulated |
+| Edited | 25 of 30 | Manipulated |
+| Sync mismatch | 24 of 30 | Manipulated |
+| Copied work | 12 of 30 | Manipulated |
 
 Copied work is the hardest pattern to catch and is reported as a
 limitation, not hidden. Numbers are not tuned on the held-out set to
-manufacture 100%.
+manufacture 100%. The same numbers are public on the live site and at
+`GET /api/metrics` — no key needed.
 
 ## Stack
 
@@ -204,14 +240,30 @@ reports the database state honestly.
 
 ## Setup
 
+You need Node.js 20 or newer and npm. Then:
+
 ```bash
+git clone https://github.com/thiteswapnil1212-hue/verity.git
+cd verity
 npm install
 cp .env.example .env.local   # fill values yourself, never commit keys
+npm run dev                  # open http://localhost:3000
+```
+
+Check it before you change anything:
+
+```bash
 npm run typecheck
 npm test
 npm run build
-npm run start
+npm run start                # production server
 ```
+
+No keys yet? The app still runs: without LLM keys the built-in
+deterministic rules decide and the trace says so, and without
+`DATABASE_URL` flows fall back to signed stateless tokens. Open
+`GET /api/status` to see exactly what is configured — it reports
+booleans only, never secret values.
 
 Environment variables (server-side only): `GROQ_API_KEY`, `LLM_BASE_URL`,
 `LLM_MODEL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VERITY_SIGNING_SECRET`
